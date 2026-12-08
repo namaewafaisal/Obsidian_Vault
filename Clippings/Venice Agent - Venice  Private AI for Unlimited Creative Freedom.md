@@ -38,7 +38,7 @@ One thing worth internalizing: "uncensored" mostly matters for grey-area and adu
 
 like fmhy, any site that fully explore self hosting? like the hardware setup guide, software to be used, streaming guide, even piracy in terms of self hosting like the sonarr and stuff. i wanna learn more and build one in the future
 
-![My mini rack homelab — compact, quiet, and way more capable than it looks :  r/homelab](https://preview.redd.it/my-mini-rack-homelab-compact-quiet-and-way-more-capable-v0-etrdkbv5rsag1.jpeg?auto=webp&s=c45226f7224eb3abd7afee4df41b8809e61c161d) ![Setting up a rack server in my new home : r/homelab](https://i.redd.it/biu560rmei9c1.png)
+![My mini rack homelab — compact, quiet, and way more capable than it looks :  r/homelab](Assets/5655dd3663521b6e2e7284767c4957d8_MD5.jpg)![Setting up a rack server in my new home : r/homelab](Assets/db12dd1812228e2e5a9e45fe969b71bc_MD5.png)
 
 Here's the real answer: there's no single FMHY-equivalent, because the field splits into distinct layers, each with its own canon. FMHY is a directory of *endpoints*. What you're asking about is a *stack*, and that's documented in specific places by specific people. Start at the top layer.
 
