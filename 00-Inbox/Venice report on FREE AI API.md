@@ -233,3 +233,6 @@ OpenCode's free list rotates weekly — 27 different models have been free since
 Build on **Groq, Gemini, Cloudflare, LongCat, Z.ai, apisfreellm, Kilo, OVHcloud, OpenRouter**. That's nine independent free tiers, four of them keyless, covering every one of your constraints except the fantasy of unlimited flagship tokens. Add DeepSeek/Fireworks/Alibaba/AxForge keys for burst headroom. Skip Cerebras and Mistral unless you'll add a card, and treat any guide that lists them as free-without-card as out of date.
 
 Want me to generate the full ready-to-paste `opencode.jsonc` and Hermes `config.yaml` with all nine providers, the fallback ordering, and per-model context limits pre-filled?
+
+
+---

@@ -6,14 +6,6 @@ if you want to view the source visit the plugins github repository
 'use strict';
 
 var obsidian = require('obsidian');
-var path = require('path');
-var fs$2 = require('fs');
-var url = require('url');
-
-function _interopDefaultLegacy (e) { return e && typeof e === 'object' && 'default' in e ? e : { 'default': e }; }
-
-var path__default = /*#__PURE__*/_interopDefaultLegacy(path);
-var fs__default = /*#__PURE__*/_interopDefaultLegacy(fs$2);
 
 /******************************************************************************
 Copyright (c) Microsoft Corporation.
@@ -79,21 +71,2459 @@ function getAugmentedNamespace(n) {
 	return a;
 }
 
+var buffer = {};
+
+var base64Js = {};
+
+base64Js.byteLength = byteLength;
+base64Js.toByteArray = toByteArray;
+base64Js.fromByteArray = fromByteArray;
+
+var lookup = [];
+var revLookup = [];
+var Arr = typeof Uint8Array !== 'undefined' ? Uint8Array : Array;
+
+var code = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+for (var i = 0, len = code.length; i < len; ++i) {
+  lookup[i] = code[i];
+  revLookup[code.charCodeAt(i)] = i;
+}
+
+// Support decoding URL-safe base64 strings, as Node.js does.
+// See: https://en.wikipedia.org/wiki/Base64#URL_applications
+revLookup['-'.charCodeAt(0)] = 62;
+revLookup['_'.charCodeAt(0)] = 63;
+
+function getLens (b64) {
+  var len = b64.length;
+
+  if (len % 4 > 0) {
+    throw new Error('Invalid string. Length must be a multiple of 4')
+  }
+
+  // Trim off extra bytes after placeholder bytes are found
+  // See: https://github.com/beatgammit/base64-js/issues/42
+  var validLen = b64.indexOf('=');
+  if (validLen === -1) validLen = len;
+
+  var placeHoldersLen = validLen === len
+    ? 0
+    : 4 - (validLen % 4);
+
+  return [validLen, placeHoldersLen]
+}
+
+// base64 is 4/3 + up to two characters of the original data
+function byteLength (b64) {
+  var lens = getLens(b64);
+  var validLen = lens[0];
+  var placeHoldersLen = lens[1];
+  return ((validLen + placeHoldersLen) * 3 / 4) - placeHoldersLen
+}
+
+function _byteLength (b64, validLen, placeHoldersLen) {
+  return ((validLen + placeHoldersLen) * 3 / 4) - placeHoldersLen
+}
+
+function toByteArray (b64) {
+  var tmp;
+  var lens = getLens(b64);
+  var validLen = lens[0];
+  var placeHoldersLen = lens[1];
+
+  var arr = new Arr(_byteLength(b64, validLen, placeHoldersLen));
+
+  var curByte = 0;
+
+  // if there are placeholders, only get up to the last complete 4 chars
+  var len = placeHoldersLen > 0
+    ? validLen - 4
+    : validLen;
+
+  var i;
+  for (i = 0; i < len; i += 4) {
+    tmp =
+      (revLookup[b64.charCodeAt(i)] << 18) |
+      (revLookup[b64.charCodeAt(i + 1)] << 12) |
+      (revLookup[b64.charCodeAt(i + 2)] << 6) |
+      revLookup[b64.charCodeAt(i + 3)];
+    arr[curByte++] = (tmp >> 16) & 0xFF;
+    arr[curByte++] = (tmp >> 8) & 0xFF;
+    arr[curByte++] = tmp & 0xFF;
+  }
+
+  if (placeHoldersLen === 2) {
+    tmp =
+      (revLookup[b64.charCodeAt(i)] << 2) |
+      (revLookup[b64.charCodeAt(i + 1)] >> 4);
+    arr[curByte++] = tmp & 0xFF;
+  }
+
+  if (placeHoldersLen === 1) {
+    tmp =
+      (revLookup[b64.charCodeAt(i)] << 10) |
+      (revLookup[b64.charCodeAt(i + 1)] << 4) |
+      (revLookup[b64.charCodeAt(i + 2)] >> 2);
+    arr[curByte++] = (tmp >> 8) & 0xFF;
+    arr[curByte++] = tmp & 0xFF;
+  }
+
+  return arr
+}
+
+function tripletToBase64 (num) {
+  return lookup[num >> 18 & 0x3F] +
+    lookup[num >> 12 & 0x3F] +
+    lookup[num >> 6 & 0x3F] +
+    lookup[num & 0x3F]
+}
+
+function encodeChunk (uint8, start, end) {
+  var tmp;
+  var output = [];
+  for (var i = start; i < end; i += 3) {
+    tmp =
+      ((uint8[i] << 16) & 0xFF0000) +
+      ((uint8[i + 1] << 8) & 0xFF00) +
+      (uint8[i + 2] & 0xFF);
+    output.push(tripletToBase64(tmp));
+  }
+  return output.join('')
+}
+
+function fromByteArray (uint8) {
+  var tmp;
+  var len = uint8.length;
+  var extraBytes = len % 3; // if we have 1 byte left, pad 2 bytes
+  var parts = [];
+  var maxChunkLength = 16383; // must be multiple of 3
+
+  // go through the array every three bytes, we'll deal with trailing stuff later
+  for (var i = 0, len2 = len - extraBytes; i < len2; i += maxChunkLength) {
+    parts.push(encodeChunk(uint8, i, (i + maxChunkLength) > len2 ? len2 : (i + maxChunkLength)));
+  }
+
+  // pad the end with zeros, but make sure to not forget the extra bytes
+  if (extraBytes === 1) {
+    tmp = uint8[len - 1];
+    parts.push(
+      lookup[tmp >> 2] +
+      lookup[(tmp << 4) & 0x3F] +
+      '=='
+    );
+  } else if (extraBytes === 2) {
+    tmp = (uint8[len - 2] << 8) + uint8[len - 1];
+    parts.push(
+      lookup[tmp >> 10] +
+      lookup[(tmp >> 4) & 0x3F] +
+      lookup[(tmp << 2) & 0x3F] +
+      '='
+    );
+  }
+
+  return parts.join('')
+}
+
+var ieee754 = {};
+
+/*! ieee754. BSD-3-Clause License. Feross Aboukhadijeh <https://feross.org/opensource> */
+
+ieee754.read = function (buffer, offset, isLE, mLen, nBytes) {
+  var e, m;
+  var eLen = (nBytes * 8) - mLen - 1;
+  var eMax = (1 << eLen) - 1;
+  var eBias = eMax >> 1;
+  var nBits = -7;
+  var i = isLE ? (nBytes - 1) : 0;
+  var d = isLE ? -1 : 1;
+  var s = buffer[offset + i];
+
+  i += d;
+
+  e = s & ((1 << (-nBits)) - 1);
+  s >>= (-nBits);
+  nBits += eLen;
+  for (; nBits > 0; e = (e * 256) + buffer[offset + i], i += d, nBits -= 8) {}
+
+  m = e & ((1 << (-nBits)) - 1);
+  e >>= (-nBits);
+  nBits += mLen;
+  for (; nBits > 0; m = (m * 256) + buffer[offset + i], i += d, nBits -= 8) {}
+
+  if (e === 0) {
+    e = 1 - eBias;
+  } else if (e === eMax) {
+    return m ? NaN : ((s ? -1 : 1) * Infinity)
+  } else {
+    m = m + Math.pow(2, mLen);
+    e = e - eBias;
+  }
+  return (s ? -1 : 1) * m * Math.pow(2, e - mLen)
+};
+
+ieee754.write = function (buffer, value, offset, isLE, mLen, nBytes) {
+  var e, m, c;
+  var eLen = (nBytes * 8) - mLen - 1;
+  var eMax = (1 << eLen) - 1;
+  var eBias = eMax >> 1;
+  var rt = (mLen === 23 ? Math.pow(2, -24) - Math.pow(2, -77) : 0);
+  var i = isLE ? 0 : (nBytes - 1);
+  var d = isLE ? 1 : -1;
+  var s = value < 0 || (value === 0 && 1 / value < 0) ? 1 : 0;
+
+  value = Math.abs(value);
+
+  if (isNaN(value) || value === Infinity) {
+    m = isNaN(value) ? 1 : 0;
+    e = eMax;
+  } else {
+    e = Math.floor(Math.log(value) / Math.LN2);
+    if (value * (c = Math.pow(2, -e)) < 1) {
+      e--;
+      c *= 2;
+    }
+    if (e + eBias >= 1) {
+      value += rt / c;
+    } else {
+      value += rt * Math.pow(2, 1 - eBias);
+    }
+    if (value * c >= 2) {
+      e++;
+      c /= 2;
+    }
+
+    if (e + eBias >= eMax) {
+      m = 0;
+      e = eMax;
+    } else if (e + eBias >= 1) {
+      m = ((value * c) - 1) * Math.pow(2, mLen);
+      e = e + eBias;
+    } else {
+      m = value * Math.pow(2, eBias - 1) * Math.pow(2, mLen);
+      e = 0;
+    }
+  }
+
+  for (; mLen >= 8; buffer[offset + i] = m & 0xff, i += d, m /= 256, mLen -= 8) {}
+
+  e = (e << mLen) | m;
+  eLen += mLen;
+  for (; eLen > 0; buffer[offset + i] = e & 0xff, i += d, e /= 256, eLen -= 8) {}
+
+  buffer[offset + i - d] |= s * 128;
+};
+
+/*!
+ * The buffer module from node.js, for the browser.
+ *
+ * @author   Feross Aboukhadijeh <https://feross.org>
+ * @license  MIT
+ */
+
+(function (exports) {
+
+	const base64 = base64Js;
+	const ieee754$1 = ieee754;
+	const customInspectSymbol =
+	  (typeof Symbol === 'function' && typeof Symbol['for'] === 'function') // eslint-disable-line dot-notation
+	    ? Symbol['for']('nodejs.util.inspect.custom') // eslint-disable-line dot-notation
+	    : null;
+
+	exports.Buffer = Buffer;
+	exports.SlowBuffer = SlowBuffer;
+	exports.INSPECT_MAX_BYTES = 50;
+
+	const K_MAX_LENGTH = 0x7fffffff;
+	exports.kMaxLength = K_MAX_LENGTH;
+
+	/**
+	 * If `Buffer.TYPED_ARRAY_SUPPORT`:
+	 *   === true    Use Uint8Array implementation (fastest)
+	 *   === false   Print warning and recommend using `buffer` v4.x which has an Object
+	 *               implementation (most compatible, even IE6)
+	 *
+	 * Browsers that support typed arrays are IE 10+, Firefox 4+, Chrome 7+, Safari 5.1+,
+	 * Opera 11.6+, iOS 4.2+.
+	 *
+	 * We report that the browser does not support typed arrays if the are not subclassable
+	 * using __proto__. Firefox 4-29 lacks support for adding new properties to `Uint8Array`
+	 * (See: https://bugzilla.mozilla.org/show_bug.cgi?id=695438). IE 10 lacks support
+	 * for __proto__ and has a buggy typed array implementation.
+	 */
+	Buffer.TYPED_ARRAY_SUPPORT = typedArraySupport();
+
+	if (!Buffer.TYPED_ARRAY_SUPPORT && typeof console !== 'undefined' &&
+	    typeof console.error === 'function') {
+	  console.error(
+	    'This browser lacks typed array (Uint8Array) support which is required by ' +
+	    '`buffer` v5.x. Use `buffer` v4.x if you require old browser support.'
+	  );
+	}
+
+	function typedArraySupport () {
+	  // Can typed array instances can be augmented?
+	  try {
+	    const arr = new Uint8Array(1);
+	    const proto = { foo: function () { return 42 } };
+	    Object.setPrototypeOf(proto, Uint8Array.prototype);
+	    Object.setPrototypeOf(arr, proto);
+	    return arr.foo() === 42
+	  } catch (e) {
+	    return false
+	  }
+	}
+
+	Object.defineProperty(Buffer.prototype, 'parent', {
+	  enumerable: true,
+	  get: function () {
+	    if (!Buffer.isBuffer(this)) return undefined
+	    return this.buffer
+	  }
+	});
+
+	Object.defineProperty(Buffer.prototype, 'offset', {
+	  enumerable: true,
+	  get: function () {
+	    if (!Buffer.isBuffer(this)) return undefined
+	    return this.byteOffset
+	  }
+	});
+
+	function createBuffer (length) {
+	  if (length > K_MAX_LENGTH) {
+	    throw new RangeError('The value "' + length + '" is invalid for option "size"')
+	  }
+	  // Return an augmented `Uint8Array` instance
+	  const buf = new Uint8Array(length);
+	  Object.setPrototypeOf(buf, Buffer.prototype);
+	  return buf
+	}
+
+	/**
+	 * The Buffer constructor returns instances of `Uint8Array` that have their
+	 * prototype changed to `Buffer.prototype`. Furthermore, `Buffer` is a subclass of
+	 * `Uint8Array`, so the returned instances will have all the node `Buffer` methods
+	 * and the `Uint8Array` methods. Square bracket notation works as expected -- it
+	 * returns a single octet.
+	 *
+	 * The `Uint8Array` prototype remains unmodified.
+	 */
+
+	function Buffer (arg, encodingOrOffset, length) {
+	  // Common case.
+	  if (typeof arg === 'number') {
+	    if (typeof encodingOrOffset === 'string') {
+	      throw new TypeError(
+	        'The "string" argument must be of type string. Received type number'
+	      )
+	    }
+	    return allocUnsafe(arg)
+	  }
+	  return from(arg, encodingOrOffset, length)
+	}
+
+	Buffer.poolSize = 8192; // not used by this implementation
+
+	function from (value, encodingOrOffset, length) {
+	  if (typeof value === 'string') {
+	    return fromString(value, encodingOrOffset)
+	  }
+
+	  if (ArrayBuffer.isView(value)) {
+	    return fromArrayView(value)
+	  }
+
+	  if (value == null) {
+	    throw new TypeError(
+	      'The first argument must be one of type string, Buffer, ArrayBuffer, Array, ' +
+	      'or Array-like Object. Received type ' + (typeof value)
+	    )
+	  }
+
+	  if (isInstance(value, ArrayBuffer) ||
+	      (value && isInstance(value.buffer, ArrayBuffer))) {
+	    return fromArrayBuffer(value, encodingOrOffset, length)
+	  }
+
+	  if (typeof SharedArrayBuffer !== 'undefined' &&
+	      (isInstance(value, SharedArrayBuffer) ||
+	      (value && isInstance(value.buffer, SharedArrayBuffer)))) {
+	    return fromArrayBuffer(value, encodingOrOffset, length)
+	  }
+
+	  if (typeof value === 'number') {
+	    throw new TypeError(
+	      'The "value" argument must not be of type number. Received type number'
+	    )
+	  }
+
+	  const valueOf = value.valueOf && value.valueOf();
+	  if (valueOf != null && valueOf !== value) {
+	    return Buffer.from(valueOf, encodingOrOffset, length)
+	  }
+
+	  const b = fromObject(value);
+	  if (b) return b
+
+	  if (typeof Symbol !== 'undefined' && Symbol.toPrimitive != null &&
+	      typeof value[Symbol.toPrimitive] === 'function') {
+	    return Buffer.from(value[Symbol.toPrimitive]('string'), encodingOrOffset, length)
+	  }
+
+	  throw new TypeError(
+	    'The first argument must be one of type string, Buffer, ArrayBuffer, Array, ' +
+	    'or Array-like Object. Received type ' + (typeof value)
+	  )
+	}
+
+	/**
+	 * Functionally equivalent to Buffer(arg, encoding) but throws a TypeError
+	 * if value is a number.
+	 * Buffer.from(str[, encoding])
+	 * Buffer.from(array)
+	 * Buffer.from(buffer)
+	 * Buffer.from(arrayBuffer[, byteOffset[, length]])
+	 **/
+	Buffer.from = function (value, encodingOrOffset, length) {
+	  return from(value, encodingOrOffset, length)
+	};
+
+	// Note: Change prototype *after* Buffer.from is defined to workaround Chrome bug:
+	// https://github.com/feross/buffer/pull/148
+	Object.setPrototypeOf(Buffer.prototype, Uint8Array.prototype);
+	Object.setPrototypeOf(Buffer, Uint8Array);
+
+	function assertSize (size) {
+	  if (typeof size !== 'number') {
+	    throw new TypeError('"size" argument must be of type number')
+	  } else if (size < 0) {
+	    throw new RangeError('The value "' + size + '" is invalid for option "size"')
+	  }
+	}
+
+	function alloc (size, fill, encoding) {
+	  assertSize(size);
+	  if (size <= 0) {
+	    return createBuffer(size)
+	  }
+	  if (fill !== undefined) {
+	    // Only pay attention to encoding if it's a string. This
+	    // prevents accidentally sending in a number that would
+	    // be interpreted as a start offset.
+	    return typeof encoding === 'string'
+	      ? createBuffer(size).fill(fill, encoding)
+	      : createBuffer(size).fill(fill)
+	  }
+	  return createBuffer(size)
+	}
+
+	/**
+	 * Creates a new filled Buffer instance.
+	 * alloc(size[, fill[, encoding]])
+	 **/
+	Buffer.alloc = function (size, fill, encoding) {
+	  return alloc(size, fill, encoding)
+	};
+
+	function allocUnsafe (size) {
+	  assertSize(size);
+	  return createBuffer(size < 0 ? 0 : checked(size) | 0)
+	}
+
+	/**
+	 * Equivalent to Buffer(num), by default creates a non-zero-filled Buffer instance.
+	 * */
+	Buffer.allocUnsafe = function (size) {
+	  return allocUnsafe(size)
+	};
+	/**
+	 * Equivalent to SlowBuffer(num), by default creates a non-zero-filled Buffer instance.
+	 */
+	Buffer.allocUnsafeSlow = function (size) {
+	  return allocUnsafe(size)
+	};
+
+	function fromString (string, encoding) {
+	  if (typeof encoding !== 'string' || encoding === '') {
+	    encoding = 'utf8';
+	  }
+
+	  if (!Buffer.isEncoding(encoding)) {
+	    throw new TypeError('Unknown encoding: ' + encoding)
+	  }
+
+	  const length = byteLength(string, encoding) | 0;
+	  let buf = createBuffer(length);
+
+	  const actual = buf.write(string, encoding);
+
+	  if (actual !== length) {
+	    // Writing a hex string, for example, that contains invalid characters will
+	    // cause everything after the first invalid character to be ignored. (e.g.
+	    // 'abxxcd' will be treated as 'ab')
+	    buf = buf.slice(0, actual);
+	  }
+
+	  return buf
+	}
+
+	function fromArrayLike (array) {
+	  const length = array.length < 0 ? 0 : checked(array.length) | 0;
+	  const buf = createBuffer(length);
+	  for (let i = 0; i < length; i += 1) {
+	    buf[i] = array[i] & 255;
+	  }
+	  return buf
+	}
+
+	function fromArrayView (arrayView) {
+	  if (isInstance(arrayView, Uint8Array)) {
+	    const copy = new Uint8Array(arrayView);
+	    return fromArrayBuffer(copy.buffer, copy.byteOffset, copy.byteLength)
+	  }
+	  return fromArrayLike(arrayView)
+	}
+
+	function fromArrayBuffer (array, byteOffset, length) {
+	  if (byteOffset < 0 || array.byteLength < byteOffset) {
+	    throw new RangeError('"offset" is outside of buffer bounds')
+	  }
+
+	  if (array.byteLength < byteOffset + (length || 0)) {
+	    throw new RangeError('"length" is outside of buffer bounds')
+	  }
+
+	  let buf;
+	  if (byteOffset === undefined && length === undefined) {
+	    buf = new Uint8Array(array);
+	  } else if (length === undefined) {
+	    buf = new Uint8Array(array, byteOffset);
+	  } else {
+	    buf = new Uint8Array(array, byteOffset, length);
+	  }
+
+	  // Return an augmented `Uint8Array` instance
+	  Object.setPrototypeOf(buf, Buffer.prototype);
+
+	  return buf
+	}
+
+	function fromObject (obj) {
+	  if (Buffer.isBuffer(obj)) {
+	    const len = checked(obj.length) | 0;
+	    const buf = createBuffer(len);
+
+	    if (buf.length === 0) {
+	      return buf
+	    }
+
+	    obj.copy(buf, 0, 0, len);
+	    return buf
+	  }
+
+	  if (obj.length !== undefined) {
+	    if (typeof obj.length !== 'number' || numberIsNaN(obj.length)) {
+	      return createBuffer(0)
+	    }
+	    return fromArrayLike(obj)
+	  }
+
+	  if (obj.type === 'Buffer' && Array.isArray(obj.data)) {
+	    return fromArrayLike(obj.data)
+	  }
+	}
+
+	function checked (length) {
+	  // Note: cannot use `length < K_MAX_LENGTH` here because that fails when
+	  // length is NaN (which is otherwise coerced to zero.)
+	  if (length >= K_MAX_LENGTH) {
+	    throw new RangeError('Attempt to allocate Buffer larger than maximum ' +
+	                         'size: 0x' + K_MAX_LENGTH.toString(16) + ' bytes')
+	  }
+	  return length | 0
+	}
+
+	function SlowBuffer (length) {
+	  if (+length != length) { // eslint-disable-line eqeqeq
+	    length = 0;
+	  }
+	  return Buffer.alloc(+length)
+	}
+
+	Buffer.isBuffer = function isBuffer (b) {
+	  return b != null && b._isBuffer === true &&
+	    b !== Buffer.prototype // so Buffer.isBuffer(Buffer.prototype) will be false
+	};
+
+	Buffer.compare = function compare (a, b) {
+	  if (isInstance(a, Uint8Array)) a = Buffer.from(a, a.offset, a.byteLength);
+	  if (isInstance(b, Uint8Array)) b = Buffer.from(b, b.offset, b.byteLength);
+	  if (!Buffer.isBuffer(a) || !Buffer.isBuffer(b)) {
+	    throw new TypeError(
+	      'The "buf1", "buf2" arguments must be one of type Buffer or Uint8Array'
+	    )
+	  }
+
+	  if (a === b) return 0
+
+	  let x = a.length;
+	  let y = b.length;
+
+	  for (let i = 0, len = Math.min(x, y); i < len; ++i) {
+	    if (a[i] !== b[i]) {
+	      x = a[i];
+	      y = b[i];
+	      break
+	    }
+	  }
+
+	  if (x < y) return -1
+	  if (y < x) return 1
+	  return 0
+	};
+
+	Buffer.isEncoding = function isEncoding (encoding) {
+	  switch (String(encoding).toLowerCase()) {
+	    case 'hex':
+	    case 'utf8':
+	    case 'utf-8':
+	    case 'ascii':
+	    case 'latin1':
+	    case 'binary':
+	    case 'base64':
+	    case 'ucs2':
+	    case 'ucs-2':
+	    case 'utf16le':
+	    case 'utf-16le':
+	      return true
+	    default:
+	      return false
+	  }
+	};
+
+	Buffer.concat = function concat (list, length) {
+	  if (!Array.isArray(list)) {
+	    throw new TypeError('"list" argument must be an Array of Buffers')
+	  }
+
+	  if (list.length === 0) {
+	    return Buffer.alloc(0)
+	  }
+
+	  let i;
+	  if (length === undefined) {
+	    length = 0;
+	    for (i = 0; i < list.length; ++i) {
+	      length += list[i].length;
+	    }
+	  }
+
+	  const buffer = Buffer.allocUnsafe(length);
+	  let pos = 0;
+	  for (i = 0; i < list.length; ++i) {
+	    let buf = list[i];
+	    if (isInstance(buf, Uint8Array)) {
+	      if (pos + buf.length > buffer.length) {
+	        if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
+	        buf.copy(buffer, pos);
+	      } else {
+	        Uint8Array.prototype.set.call(
+	          buffer,
+	          buf,
+	          pos
+	        );
+	      }
+	    } else if (!Buffer.isBuffer(buf)) {
+	      throw new TypeError('"list" argument must be an Array of Buffers')
+	    } else {
+	      buf.copy(buffer, pos);
+	    }
+	    pos += buf.length;
+	  }
+	  return buffer
+	};
+
+	function byteLength (string, encoding) {
+	  if (Buffer.isBuffer(string)) {
+	    return string.length
+	  }
+	  if (ArrayBuffer.isView(string) || isInstance(string, ArrayBuffer)) {
+	    return string.byteLength
+	  }
+	  if (typeof string !== 'string') {
+	    throw new TypeError(
+	      'The "string" argument must be one of type string, Buffer, or ArrayBuffer. ' +
+	      'Received type ' + typeof string
+	    )
+	  }
+
+	  const len = string.length;
+	  const mustMatch = (arguments.length > 2 && arguments[2] === true);
+	  if (!mustMatch && len === 0) return 0
+
+	  // Use a for loop to avoid recursion
+	  let loweredCase = false;
+	  for (;;) {
+	    switch (encoding) {
+	      case 'ascii':
+	      case 'latin1':
+	      case 'binary':
+	        return len
+	      case 'utf8':
+	      case 'utf-8':
+	        return utf8ToBytes(string).length
+	      case 'ucs2':
+	      case 'ucs-2':
+	      case 'utf16le':
+	      case 'utf-16le':
+	        return len * 2
+	      case 'hex':
+	        return len >>> 1
+	      case 'base64':
+	        return base64ToBytes(string).length
+	      default:
+	        if (loweredCase) {
+	          return mustMatch ? -1 : utf8ToBytes(string).length // assume utf8
+	        }
+	        encoding = ('' + encoding).toLowerCase();
+	        loweredCase = true;
+	    }
+	  }
+	}
+	Buffer.byteLength = byteLength;
+
+	function slowToString (encoding, start, end) {
+	  let loweredCase = false;
+
+	  // No need to verify that "this.length <= MAX_UINT32" since it's a read-only
+	  // property of a typed array.
+
+	  // This behaves neither like String nor Uint8Array in that we set start/end
+	  // to their upper/lower bounds if the value passed is out of range.
+	  // undefined is handled specially as per ECMA-262 6th Edition,
+	  // Section 13.3.3.7 Runtime Semantics: KeyedBindingInitialization.
+	  if (start === undefined || start < 0) {
+	    start = 0;
+	  }
+	  // Return early if start > this.length. Done here to prevent potential uint32
+	  // coercion fail below.
+	  if (start > this.length) {
+	    return ''
+	  }
+
+	  if (end === undefined || end > this.length) {
+	    end = this.length;
+	  }
+
+	  if (end <= 0) {
+	    return ''
+	  }
+
+	  // Force coercion to uint32. This will also coerce falsey/NaN values to 0.
+	  end >>>= 0;
+	  start >>>= 0;
+
+	  if (end <= start) {
+	    return ''
+	  }
+
+	  if (!encoding) encoding = 'utf8';
+
+	  while (true) {
+	    switch (encoding) {
+	      case 'hex':
+	        return hexSlice(this, start, end)
+
+	      case 'utf8':
+	      case 'utf-8':
+	        return utf8Slice(this, start, end)
+
+	      case 'ascii':
+	        return asciiSlice(this, start, end)
+
+	      case 'latin1':
+	      case 'binary':
+	        return latin1Slice(this, start, end)
+
+	      case 'base64':
+	        return base64Slice(this, start, end)
+
+	      case 'ucs2':
+	      case 'ucs-2':
+	      case 'utf16le':
+	      case 'utf-16le':
+	        return utf16leSlice(this, start, end)
+
+	      default:
+	        if (loweredCase) throw new TypeError('Unknown encoding: ' + encoding)
+	        encoding = (encoding + '').toLowerCase();
+	        loweredCase = true;
+	    }
+	  }
+	}
+
+	// This property is used by `Buffer.isBuffer` (and the `is-buffer` npm package)
+	// to detect a Buffer instance. It's not possible to use `instanceof Buffer`
+	// reliably in a browserify context because there could be multiple different
+	// copies of the 'buffer' package in use. This method works even for Buffer
+	// instances that were created from another copy of the `buffer` package.
+	// See: https://github.com/feross/buffer/issues/154
+	Buffer.prototype._isBuffer = true;
+
+	function swap (b, n, m) {
+	  const i = b[n];
+	  b[n] = b[m];
+	  b[m] = i;
+	}
+
+	Buffer.prototype.swap16 = function swap16 () {
+	  const len = this.length;
+	  if (len % 2 !== 0) {
+	    throw new RangeError('Buffer size must be a multiple of 16-bits')
+	  }
+	  for (let i = 0; i < len; i += 2) {
+	    swap(this, i, i + 1);
+	  }
+	  return this
+	};
+
+	Buffer.prototype.swap32 = function swap32 () {
+	  const len = this.length;
+	  if (len % 4 !== 0) {
+	    throw new RangeError('Buffer size must be a multiple of 32-bits')
+	  }
+	  for (let i = 0; i < len; i += 4) {
+	    swap(this, i, i + 3);
+	    swap(this, i + 1, i + 2);
+	  }
+	  return this
+	};
+
+	Buffer.prototype.swap64 = function swap64 () {
+	  const len = this.length;
+	  if (len % 8 !== 0) {
+	    throw new RangeError('Buffer size must be a multiple of 64-bits')
+	  }
+	  for (let i = 0; i < len; i += 8) {
+	    swap(this, i, i + 7);
+	    swap(this, i + 1, i + 6);
+	    swap(this, i + 2, i + 5);
+	    swap(this, i + 3, i + 4);
+	  }
+	  return this
+	};
+
+	Buffer.prototype.toString = function toString () {
+	  const length = this.length;
+	  if (length === 0) return ''
+	  if (arguments.length === 0) return utf8Slice(this, 0, length)
+	  return slowToString.apply(this, arguments)
+	};
+
+	Buffer.prototype.toLocaleString = Buffer.prototype.toString;
+
+	Buffer.prototype.equals = function equals (b) {
+	  if (!Buffer.isBuffer(b)) throw new TypeError('Argument must be a Buffer')
+	  if (this === b) return true
+	  return Buffer.compare(this, b) === 0
+	};
+
+	Buffer.prototype.inspect = function inspect () {
+	  let str = '';
+	  const max = exports.INSPECT_MAX_BYTES;
+	  str = this.toString('hex', 0, max).replace(/(.{2})/g, '$1 ').trim();
+	  if (this.length > max) str += ' ... ';
+	  return '<Buffer ' + str + '>'
+	};
+	if (customInspectSymbol) {
+	  Buffer.prototype[customInspectSymbol] = Buffer.prototype.inspect;
+	}
+
+	Buffer.prototype.compare = function compare (target, start, end, thisStart, thisEnd) {
+	  if (isInstance(target, Uint8Array)) {
+	    target = Buffer.from(target, target.offset, target.byteLength);
+	  }
+	  if (!Buffer.isBuffer(target)) {
+	    throw new TypeError(
+	      'The "target" argument must be one of type Buffer or Uint8Array. ' +
+	      'Received type ' + (typeof target)
+	    )
+	  }
+
+	  if (start === undefined) {
+	    start = 0;
+	  }
+	  if (end === undefined) {
+	    end = target ? target.length : 0;
+	  }
+	  if (thisStart === undefined) {
+	    thisStart = 0;
+	  }
+	  if (thisEnd === undefined) {
+	    thisEnd = this.length;
+	  }
+
+	  if (start < 0 || end > target.length || thisStart < 0 || thisEnd > this.length) {
+	    throw new RangeError('out of range index')
+	  }
+
+	  if (thisStart >= thisEnd && start >= end) {
+	    return 0
+	  }
+	  if (thisStart >= thisEnd) {
+	    return -1
+	  }
+	  if (start >= end) {
+	    return 1
+	  }
+
+	  start >>>= 0;
+	  end >>>= 0;
+	  thisStart >>>= 0;
+	  thisEnd >>>= 0;
+
+	  if (this === target) return 0
+
+	  let x = thisEnd - thisStart;
+	  let y = end - start;
+	  const len = Math.min(x, y);
+
+	  const thisCopy = this.slice(thisStart, thisEnd);
+	  const targetCopy = target.slice(start, end);
+
+	  for (let i = 0; i < len; ++i) {
+	    if (thisCopy[i] !== targetCopy[i]) {
+	      x = thisCopy[i];
+	      y = targetCopy[i];
+	      break
+	    }
+	  }
+
+	  if (x < y) return -1
+	  if (y < x) return 1
+	  return 0
+	};
+
+	// Finds either the first index of `val` in `buffer` at offset >= `byteOffset`,
+	// OR the last index of `val` in `buffer` at offset <= `byteOffset`.
+	//
+	// Arguments:
+	// - buffer - a Buffer to search
+	// - val - a string, Buffer, or number
+	// - byteOffset - an index into `buffer`; will be clamped to an int32
+	// - encoding - an optional encoding, relevant is val is a string
+	// - dir - true for indexOf, false for lastIndexOf
+	function bidirectionalIndexOf (buffer, val, byteOffset, encoding, dir) {
+	  // Empty buffer means no match
+	  if (buffer.length === 0) return -1
+
+	  // Normalize byteOffset
+	  if (typeof byteOffset === 'string') {
+	    encoding = byteOffset;
+	    byteOffset = 0;
+	  } else if (byteOffset > 0x7fffffff) {
+	    byteOffset = 0x7fffffff;
+	  } else if (byteOffset < -0x80000000) {
+	    byteOffset = -0x80000000;
+	  }
+	  byteOffset = +byteOffset; // Coerce to Number.
+	  if (numberIsNaN(byteOffset)) {
+	    // byteOffset: it it's undefined, null, NaN, "foo", etc, search whole buffer
+	    byteOffset = dir ? 0 : (buffer.length - 1);
+	  }
+
+	  // Normalize byteOffset: negative offsets start from the end of the buffer
+	  if (byteOffset < 0) byteOffset = buffer.length + byteOffset;
+	  if (byteOffset >= buffer.length) {
+	    if (dir) return -1
+	    else byteOffset = buffer.length - 1;
+	  } else if (byteOffset < 0) {
+	    if (dir) byteOffset = 0;
+	    else return -1
+	  }
+
+	  // Normalize val
+	  if (typeof val === 'string') {
+	    val = Buffer.from(val, encoding);
+	  }
+
+	  // Finally, search either indexOf (if dir is true) or lastIndexOf
+	  if (Buffer.isBuffer(val)) {
+	    // Special case: looking for empty string/buffer always fails
+	    if (val.length === 0) {
+	      return -1
+	    }
+	    return arrayIndexOf(buffer, val, byteOffset, encoding, dir)
+	  } else if (typeof val === 'number') {
+	    val = val & 0xFF; // Search for a byte value [0-255]
+	    if (typeof Uint8Array.prototype.indexOf === 'function') {
+	      if (dir) {
+	        return Uint8Array.prototype.indexOf.call(buffer, val, byteOffset)
+	      } else {
+	        return Uint8Array.prototype.lastIndexOf.call(buffer, val, byteOffset)
+	      }
+	    }
+	    return arrayIndexOf(buffer, [val], byteOffset, encoding, dir)
+	  }
+
+	  throw new TypeError('val must be string, number or Buffer')
+	}
+
+	function arrayIndexOf (arr, val, byteOffset, encoding, dir) {
+	  let indexSize = 1;
+	  let arrLength = arr.length;
+	  let valLength = val.length;
+
+	  if (encoding !== undefined) {
+	    encoding = String(encoding).toLowerCase();
+	    if (encoding === 'ucs2' || encoding === 'ucs-2' ||
+	        encoding === 'utf16le' || encoding === 'utf-16le') {
+	      if (arr.length < 2 || val.length < 2) {
+	        return -1
+	      }
+	      indexSize = 2;
+	      arrLength /= 2;
+	      valLength /= 2;
+	      byteOffset /= 2;
+	    }
+	  }
+
+	  function read (buf, i) {
+	    if (indexSize === 1) {
+	      return buf[i]
+	    } else {
+	      return buf.readUInt16BE(i * indexSize)
+	    }
+	  }
+
+	  let i;
+	  if (dir) {
+	    let foundIndex = -1;
+	    for (i = byteOffset; i < arrLength; i++) {
+	      if (read(arr, i) === read(val, foundIndex === -1 ? 0 : i - foundIndex)) {
+	        if (foundIndex === -1) foundIndex = i;
+	        if (i - foundIndex + 1 === valLength) return foundIndex * indexSize
+	      } else {
+	        if (foundIndex !== -1) i -= i - foundIndex;
+	        foundIndex = -1;
+	      }
+	    }
+	  } else {
+	    if (byteOffset + valLength > arrLength) byteOffset = arrLength - valLength;
+	    for (i = byteOffset; i >= 0; i--) {
+	      let found = true;
+	      for (let j = 0; j < valLength; j++) {
+	        if (read(arr, i + j) !== read(val, j)) {
+	          found = false;
+	          break
+	        }
+	      }
+	      if (found) return i
+	    }
+	  }
+
+	  return -1
+	}
+
+	Buffer.prototype.includes = function includes (val, byteOffset, encoding) {
+	  return this.indexOf(val, byteOffset, encoding) !== -1
+	};
+
+	Buffer.prototype.indexOf = function indexOf (val, byteOffset, encoding) {
+	  return bidirectionalIndexOf(this, val, byteOffset, encoding, true)
+	};
+
+	Buffer.prototype.lastIndexOf = function lastIndexOf (val, byteOffset, encoding) {
+	  return bidirectionalIndexOf(this, val, byteOffset, encoding, false)
+	};
+
+	function hexWrite (buf, string, offset, length) {
+	  offset = Number(offset) || 0;
+	  const remaining = buf.length - offset;
+	  if (!length) {
+	    length = remaining;
+	  } else {
+	    length = Number(length);
+	    if (length > remaining) {
+	      length = remaining;
+	    }
+	  }
+
+	  const strLen = string.length;
+
+	  if (length > strLen / 2) {
+	    length = strLen / 2;
+	  }
+	  let i;
+	  for (i = 0; i < length; ++i) {
+	    const parsed = parseInt(string.substr(i * 2, 2), 16);
+	    if (numberIsNaN(parsed)) return i
+	    buf[offset + i] = parsed;
+	  }
+	  return i
+	}
+
+	function utf8Write (buf, string, offset, length) {
+	  return blitBuffer(utf8ToBytes(string, buf.length - offset), buf, offset, length)
+	}
+
+	function asciiWrite (buf, string, offset, length) {
+	  return blitBuffer(asciiToBytes(string), buf, offset, length)
+	}
+
+	function base64Write (buf, string, offset, length) {
+	  return blitBuffer(base64ToBytes(string), buf, offset, length)
+	}
+
+	function ucs2Write (buf, string, offset, length) {
+	  return blitBuffer(utf16leToBytes(string, buf.length - offset), buf, offset, length)
+	}
+
+	Buffer.prototype.write = function write (string, offset, length, encoding) {
+	  // Buffer#write(string)
+	  if (offset === undefined) {
+	    encoding = 'utf8';
+	    length = this.length;
+	    offset = 0;
+	  // Buffer#write(string, encoding)
+	  } else if (length === undefined && typeof offset === 'string') {
+	    encoding = offset;
+	    length = this.length;
+	    offset = 0;
+	  // Buffer#write(string, offset[, length][, encoding])
+	  } else if (isFinite(offset)) {
+	    offset = offset >>> 0;
+	    if (isFinite(length)) {
+	      length = length >>> 0;
+	      if (encoding === undefined) encoding = 'utf8';
+	    } else {
+	      encoding = length;
+	      length = undefined;
+	    }
+	  } else {
+	    throw new Error(
+	      'Buffer.write(string, encoding, offset[, length]) is no longer supported'
+	    )
+	  }
+
+	  const remaining = this.length - offset;
+	  if (length === undefined || length > remaining) length = remaining;
+
+	  if ((string.length > 0 && (length < 0 || offset < 0)) || offset > this.length) {
+	    throw new RangeError('Attempt to write outside buffer bounds')
+	  }
+
+	  if (!encoding) encoding = 'utf8';
+
+	  let loweredCase = false;
+	  for (;;) {
+	    switch (encoding) {
+	      case 'hex':
+	        return hexWrite(this, string, offset, length)
+
+	      case 'utf8':
+	      case 'utf-8':
+	        return utf8Write(this, string, offset, length)
+
+	      case 'ascii':
+	      case 'latin1':
+	      case 'binary':
+	        return asciiWrite(this, string, offset, length)
+
+	      case 'base64':
+	        // Warning: maxLength not taken into account in base64Write
+	        return base64Write(this, string, offset, length)
+
+	      case 'ucs2':
+	      case 'ucs-2':
+	      case 'utf16le':
+	      case 'utf-16le':
+	        return ucs2Write(this, string, offset, length)
+
+	      default:
+	        if (loweredCase) throw new TypeError('Unknown encoding: ' + encoding)
+	        encoding = ('' + encoding).toLowerCase();
+	        loweredCase = true;
+	    }
+	  }
+	};
+
+	Buffer.prototype.toJSON = function toJSON () {
+	  return {
+	    type: 'Buffer',
+	    data: Array.prototype.slice.call(this._arr || this, 0)
+	  }
+	};
+
+	function base64Slice (buf, start, end) {
+	  if (start === 0 && end === buf.length) {
+	    return base64.fromByteArray(buf)
+	  } else {
+	    return base64.fromByteArray(buf.slice(start, end))
+	  }
+	}
+
+	function utf8Slice (buf, start, end) {
+	  end = Math.min(buf.length, end);
+	  const res = [];
+
+	  let i = start;
+	  while (i < end) {
+	    const firstByte = buf[i];
+	    let codePoint = null;
+	    let bytesPerSequence = (firstByte > 0xEF)
+	      ? 4
+	      : (firstByte > 0xDF)
+	          ? 3
+	          : (firstByte > 0xBF)
+	              ? 2
+	              : 1;
+
+	    if (i + bytesPerSequence <= end) {
+	      let secondByte, thirdByte, fourthByte, tempCodePoint;
+
+	      switch (bytesPerSequence) {
+	        case 1:
+	          if (firstByte < 0x80) {
+	            codePoint = firstByte;
+	          }
+	          break
+	        case 2:
+	          secondByte = buf[i + 1];
+	          if ((secondByte & 0xC0) === 0x80) {
+	            tempCodePoint = (firstByte & 0x1F) << 0x6 | (secondByte & 0x3F);
+	            if (tempCodePoint > 0x7F) {
+	              codePoint = tempCodePoint;
+	            }
+	          }
+	          break
+	        case 3:
+	          secondByte = buf[i + 1];
+	          thirdByte = buf[i + 2];
+	          if ((secondByte & 0xC0) === 0x80 && (thirdByte & 0xC0) === 0x80) {
+	            tempCodePoint = (firstByte & 0xF) << 0xC | (secondByte & 0x3F) << 0x6 | (thirdByte & 0x3F);
+	            if (tempCodePoint > 0x7FF && (tempCodePoint < 0xD800 || tempCodePoint > 0xDFFF)) {
+	              codePoint = tempCodePoint;
+	            }
+	          }
+	          break
+	        case 4:
+	          secondByte = buf[i + 1];
+	          thirdByte = buf[i + 2];
+	          fourthByte = buf[i + 3];
+	          if ((secondByte & 0xC0) === 0x80 && (thirdByte & 0xC0) === 0x80 && (fourthByte & 0xC0) === 0x80) {
+	            tempCodePoint = (firstByte & 0xF) << 0x12 | (secondByte & 0x3F) << 0xC | (thirdByte & 0x3F) << 0x6 | (fourthByte & 0x3F);
+	            if (tempCodePoint > 0xFFFF && tempCodePoint < 0x110000) {
+	              codePoint = tempCodePoint;
+	            }
+	          }
+	      }
+	    }
+
+	    if (codePoint === null) {
+	      // we did not generate a valid codePoint so insert a
+	      // replacement char (U+FFFD) and advance only 1 byte
+	      codePoint = 0xFFFD;
+	      bytesPerSequence = 1;
+	    } else if (codePoint > 0xFFFF) {
+	      // encode to utf16 (surrogate pair dance)
+	      codePoint -= 0x10000;
+	      res.push(codePoint >>> 10 & 0x3FF | 0xD800);
+	      codePoint = 0xDC00 | codePoint & 0x3FF;
+	    }
+
+	    res.push(codePoint);
+	    i += bytesPerSequence;
+	  }
+
+	  return decodeCodePointsArray(res)
+	}
+
+	// Based on http://stackoverflow.com/a/22747272/680742, the browser with
+	// the lowest limit is Chrome, with 0x10000 args.
+	// We go 1 magnitude less, for safety
+	const MAX_ARGUMENTS_LENGTH = 0x1000;
+
+	function decodeCodePointsArray (codePoints) {
+	  const len = codePoints.length;
+	  if (len <= MAX_ARGUMENTS_LENGTH) {
+	    return String.fromCharCode.apply(String, codePoints) // avoid extra slice()
+	  }
+
+	  // Decode in chunks to avoid "call stack size exceeded".
+	  let res = '';
+	  let i = 0;
+	  while (i < len) {
+	    res += String.fromCharCode.apply(
+	      String,
+	      codePoints.slice(i, i += MAX_ARGUMENTS_LENGTH)
+	    );
+	  }
+	  return res
+	}
+
+	function asciiSlice (buf, start, end) {
+	  let ret = '';
+	  end = Math.min(buf.length, end);
+
+	  for (let i = start; i < end; ++i) {
+	    ret += String.fromCharCode(buf[i] & 0x7F);
+	  }
+	  return ret
+	}
+
+	function latin1Slice (buf, start, end) {
+	  let ret = '';
+	  end = Math.min(buf.length, end);
+
+	  for (let i = start; i < end; ++i) {
+	    ret += String.fromCharCode(buf[i]);
+	  }
+	  return ret
+	}
+
+	function hexSlice (buf, start, end) {
+	  const len = buf.length;
+
+	  if (!start || start < 0) start = 0;
+	  if (!end || end < 0 || end > len) end = len;
+
+	  let out = '';
+	  for (let i = start; i < end; ++i) {
+	    out += hexSliceLookupTable[buf[i]];
+	  }
+	  return out
+	}
+
+	function utf16leSlice (buf, start, end) {
+	  const bytes = buf.slice(start, end);
+	  let res = '';
+	  // If bytes.length is odd, the last 8 bits must be ignored (same as node.js)
+	  for (let i = 0; i < bytes.length - 1; i += 2) {
+	    res += String.fromCharCode(bytes[i] + (bytes[i + 1] * 256));
+	  }
+	  return res
+	}
+
+	Buffer.prototype.slice = function slice (start, end) {
+	  const len = this.length;
+	  start = ~~start;
+	  end = end === undefined ? len : ~~end;
+
+	  if (start < 0) {
+	    start += len;
+	    if (start < 0) start = 0;
+	  } else if (start > len) {
+	    start = len;
+	  }
+
+	  if (end < 0) {
+	    end += len;
+	    if (end < 0) end = 0;
+	  } else if (end > len) {
+	    end = len;
+	  }
+
+	  if (end < start) end = start;
+
+	  const newBuf = this.subarray(start, end);
+	  // Return an augmented `Uint8Array` instance
+	  Object.setPrototypeOf(newBuf, Buffer.prototype);
+
+	  return newBuf
+	};
+
+	/*
+	 * Need to make sure that buffer isn't trying to write out of bounds.
+	 */
+	function checkOffset (offset, ext, length) {
+	  if ((offset % 1) !== 0 || offset < 0) throw new RangeError('offset is not uint')
+	  if (offset + ext > length) throw new RangeError('Trying to access beyond buffer length')
+	}
+
+	Buffer.prototype.readUintLE =
+	Buffer.prototype.readUIntLE = function readUIntLE (offset, byteLength, noAssert) {
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) checkOffset(offset, byteLength, this.length);
+
+	  let val = this[offset];
+	  let mul = 1;
+	  let i = 0;
+	  while (++i < byteLength && (mul *= 0x100)) {
+	    val += this[offset + i] * mul;
+	  }
+
+	  return val
+	};
+
+	Buffer.prototype.readUintBE =
+	Buffer.prototype.readUIntBE = function readUIntBE (offset, byteLength, noAssert) {
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) {
+	    checkOffset(offset, byteLength, this.length);
+	  }
+
+	  let val = this[offset + --byteLength];
+	  let mul = 1;
+	  while (byteLength > 0 && (mul *= 0x100)) {
+	    val += this[offset + --byteLength] * mul;
+	  }
+
+	  return val
+	};
+
+	Buffer.prototype.readUint8 =
+	Buffer.prototype.readUInt8 = function readUInt8 (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 1, this.length);
+	  return this[offset]
+	};
+
+	Buffer.prototype.readUint16LE =
+	Buffer.prototype.readUInt16LE = function readUInt16LE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 2, this.length);
+	  return this[offset] | (this[offset + 1] << 8)
+	};
+
+	Buffer.prototype.readUint16BE =
+	Buffer.prototype.readUInt16BE = function readUInt16BE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 2, this.length);
+	  return (this[offset] << 8) | this[offset + 1]
+	};
+
+	Buffer.prototype.readUint32LE =
+	Buffer.prototype.readUInt32LE = function readUInt32LE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+
+	  return ((this[offset]) |
+	      (this[offset + 1] << 8) |
+	      (this[offset + 2] << 16)) +
+	      (this[offset + 3] * 0x1000000)
+	};
+
+	Buffer.prototype.readUint32BE =
+	Buffer.prototype.readUInt32BE = function readUInt32BE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+
+	  return (this[offset] * 0x1000000) +
+	    ((this[offset + 1] << 16) |
+	    (this[offset + 2] << 8) |
+	    this[offset + 3])
+	};
+
+	Buffer.prototype.readBigUInt64LE = defineBigIntMethod(function readBigUInt64LE (offset) {
+	  offset = offset >>> 0;
+	  validateNumber(offset, 'offset');
+	  const first = this[offset];
+	  const last = this[offset + 7];
+	  if (first === undefined || last === undefined) {
+	    boundsError(offset, this.length - 8);
+	  }
+
+	  const lo = first +
+	    this[++offset] * 2 ** 8 +
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 24;
+
+	  const hi = this[++offset] +
+	    this[++offset] * 2 ** 8 +
+	    this[++offset] * 2 ** 16 +
+	    last * 2 ** 24;
+
+	  return BigInt(lo) + (BigInt(hi) << BigInt(32))
+	});
+
+	Buffer.prototype.readBigUInt64BE = defineBigIntMethod(function readBigUInt64BE (offset) {
+	  offset = offset >>> 0;
+	  validateNumber(offset, 'offset');
+	  const first = this[offset];
+	  const last = this[offset + 7];
+	  if (first === undefined || last === undefined) {
+	    boundsError(offset, this.length - 8);
+	  }
+
+	  const hi = first * 2 ** 24 +
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 8 +
+	    this[++offset];
+
+	  const lo = this[++offset] * 2 ** 24 +
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 8 +
+	    last;
+
+	  return (BigInt(hi) << BigInt(32)) + BigInt(lo)
+	});
+
+	Buffer.prototype.readIntLE = function readIntLE (offset, byteLength, noAssert) {
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) checkOffset(offset, byteLength, this.length);
+
+	  let val = this[offset];
+	  let mul = 1;
+	  let i = 0;
+	  while (++i < byteLength && (mul *= 0x100)) {
+	    val += this[offset + i] * mul;
+	  }
+	  mul *= 0x80;
+
+	  if (val >= mul) val -= Math.pow(2, 8 * byteLength);
+
+	  return val
+	};
+
+	Buffer.prototype.readIntBE = function readIntBE (offset, byteLength, noAssert) {
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) checkOffset(offset, byteLength, this.length);
+
+	  let i = byteLength;
+	  let mul = 1;
+	  let val = this[offset + --i];
+	  while (i > 0 && (mul *= 0x100)) {
+	    val += this[offset + --i] * mul;
+	  }
+	  mul *= 0x80;
+
+	  if (val >= mul) val -= Math.pow(2, 8 * byteLength);
+
+	  return val
+	};
+
+	Buffer.prototype.readInt8 = function readInt8 (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 1, this.length);
+	  if (!(this[offset] & 0x80)) return (this[offset])
+	  return ((0xff - this[offset] + 1) * -1)
+	};
+
+	Buffer.prototype.readInt16LE = function readInt16LE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 2, this.length);
+	  const val = this[offset] | (this[offset + 1] << 8);
+	  return (val & 0x8000) ? val | 0xFFFF0000 : val
+	};
+
+	Buffer.prototype.readInt16BE = function readInt16BE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 2, this.length);
+	  const val = this[offset + 1] | (this[offset] << 8);
+	  return (val & 0x8000) ? val | 0xFFFF0000 : val
+	};
+
+	Buffer.prototype.readInt32LE = function readInt32LE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+
+	  return (this[offset]) |
+	    (this[offset + 1] << 8) |
+	    (this[offset + 2] << 16) |
+	    (this[offset + 3] << 24)
+	};
+
+	Buffer.prototype.readInt32BE = function readInt32BE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+
+	  return (this[offset] << 24) |
+	    (this[offset + 1] << 16) |
+	    (this[offset + 2] << 8) |
+	    (this[offset + 3])
+	};
+
+	Buffer.prototype.readBigInt64LE = defineBigIntMethod(function readBigInt64LE (offset) {
+	  offset = offset >>> 0;
+	  validateNumber(offset, 'offset');
+	  const first = this[offset];
+	  const last = this[offset + 7];
+	  if (first === undefined || last === undefined) {
+	    boundsError(offset, this.length - 8);
+	  }
+
+	  const val = this[offset + 4] +
+	    this[offset + 5] * 2 ** 8 +
+	    this[offset + 6] * 2 ** 16 +
+	    (last << 24); // Overflow
+
+	  return (BigInt(val) << BigInt(32)) +
+	    BigInt(first +
+	    this[++offset] * 2 ** 8 +
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 24)
+	});
+
+	Buffer.prototype.readBigInt64BE = defineBigIntMethod(function readBigInt64BE (offset) {
+	  offset = offset >>> 0;
+	  validateNumber(offset, 'offset');
+	  const first = this[offset];
+	  const last = this[offset + 7];
+	  if (first === undefined || last === undefined) {
+	    boundsError(offset, this.length - 8);
+	  }
+
+	  const val = (first << 24) + // Overflow
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 8 +
+	    this[++offset];
+
+	  return (BigInt(val) << BigInt(32)) +
+	    BigInt(this[++offset] * 2 ** 24 +
+	    this[++offset] * 2 ** 16 +
+	    this[++offset] * 2 ** 8 +
+	    last)
+	});
+
+	Buffer.prototype.readFloatLE = function readFloatLE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+	  return ieee754$1.read(this, offset, true, 23, 4)
+	};
+
+	Buffer.prototype.readFloatBE = function readFloatBE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 4, this.length);
+	  return ieee754$1.read(this, offset, false, 23, 4)
+	};
+
+	Buffer.prototype.readDoubleLE = function readDoubleLE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 8, this.length);
+	  return ieee754$1.read(this, offset, true, 52, 8)
+	};
+
+	Buffer.prototype.readDoubleBE = function readDoubleBE (offset, noAssert) {
+	  offset = offset >>> 0;
+	  if (!noAssert) checkOffset(offset, 8, this.length);
+	  return ieee754$1.read(this, offset, false, 52, 8)
+	};
+
+	function checkInt (buf, value, offset, ext, max, min) {
+	  if (!Buffer.isBuffer(buf)) throw new TypeError('"buffer" argument must be a Buffer instance')
+	  if (value > max || value < min) throw new RangeError('"value" argument is out of bounds')
+	  if (offset + ext > buf.length) throw new RangeError('Index out of range')
+	}
+
+	Buffer.prototype.writeUintLE =
+	Buffer.prototype.writeUIntLE = function writeUIntLE (value, offset, byteLength, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) {
+	    const maxBytes = Math.pow(2, 8 * byteLength) - 1;
+	    checkInt(this, value, offset, byteLength, maxBytes, 0);
+	  }
+
+	  let mul = 1;
+	  let i = 0;
+	  this[offset] = value & 0xFF;
+	  while (++i < byteLength && (mul *= 0x100)) {
+	    this[offset + i] = (value / mul) & 0xFF;
+	  }
+
+	  return offset + byteLength
+	};
+
+	Buffer.prototype.writeUintBE =
+	Buffer.prototype.writeUIntBE = function writeUIntBE (value, offset, byteLength, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  byteLength = byteLength >>> 0;
+	  if (!noAssert) {
+	    const maxBytes = Math.pow(2, 8 * byteLength) - 1;
+	    checkInt(this, value, offset, byteLength, maxBytes, 0);
+	  }
+
+	  let i = byteLength - 1;
+	  let mul = 1;
+	  this[offset + i] = value & 0xFF;
+	  while (--i >= 0 && (mul *= 0x100)) {
+	    this[offset + i] = (value / mul) & 0xFF;
+	  }
+
+	  return offset + byteLength
+	};
+
+	Buffer.prototype.writeUint8 =
+	Buffer.prototype.writeUInt8 = function writeUInt8 (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 1, 0xff, 0);
+	  this[offset] = (value & 0xff);
+	  return offset + 1
+	};
+
+	Buffer.prototype.writeUint16LE =
+	Buffer.prototype.writeUInt16LE = function writeUInt16LE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 2, 0xffff, 0);
+	  this[offset] = (value & 0xff);
+	  this[offset + 1] = (value >>> 8);
+	  return offset + 2
+	};
+
+	Buffer.prototype.writeUint16BE =
+	Buffer.prototype.writeUInt16BE = function writeUInt16BE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 2, 0xffff, 0);
+	  this[offset] = (value >>> 8);
+	  this[offset + 1] = (value & 0xff);
+	  return offset + 2
+	};
+
+	Buffer.prototype.writeUint32LE =
+	Buffer.prototype.writeUInt32LE = function writeUInt32LE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 4, 0xffffffff, 0);
+	  this[offset + 3] = (value >>> 24);
+	  this[offset + 2] = (value >>> 16);
+	  this[offset + 1] = (value >>> 8);
+	  this[offset] = (value & 0xff);
+	  return offset + 4
+	};
+
+	Buffer.prototype.writeUint32BE =
+	Buffer.prototype.writeUInt32BE = function writeUInt32BE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 4, 0xffffffff, 0);
+	  this[offset] = (value >>> 24);
+	  this[offset + 1] = (value >>> 16);
+	  this[offset + 2] = (value >>> 8);
+	  this[offset + 3] = (value & 0xff);
+	  return offset + 4
+	};
+
+	function wrtBigUInt64LE (buf, value, offset, min, max) {
+	  checkIntBI(value, min, max, buf, offset, 7);
+
+	  let lo = Number(value & BigInt(0xffffffff));
+	  buf[offset++] = lo;
+	  lo = lo >> 8;
+	  buf[offset++] = lo;
+	  lo = lo >> 8;
+	  buf[offset++] = lo;
+	  lo = lo >> 8;
+	  buf[offset++] = lo;
+	  let hi = Number(value >> BigInt(32) & BigInt(0xffffffff));
+	  buf[offset++] = hi;
+	  hi = hi >> 8;
+	  buf[offset++] = hi;
+	  hi = hi >> 8;
+	  buf[offset++] = hi;
+	  hi = hi >> 8;
+	  buf[offset++] = hi;
+	  return offset
+	}
+
+	function wrtBigUInt64BE (buf, value, offset, min, max) {
+	  checkIntBI(value, min, max, buf, offset, 7);
+
+	  let lo = Number(value & BigInt(0xffffffff));
+	  buf[offset + 7] = lo;
+	  lo = lo >> 8;
+	  buf[offset + 6] = lo;
+	  lo = lo >> 8;
+	  buf[offset + 5] = lo;
+	  lo = lo >> 8;
+	  buf[offset + 4] = lo;
+	  let hi = Number(value >> BigInt(32) & BigInt(0xffffffff));
+	  buf[offset + 3] = hi;
+	  hi = hi >> 8;
+	  buf[offset + 2] = hi;
+	  hi = hi >> 8;
+	  buf[offset + 1] = hi;
+	  hi = hi >> 8;
+	  buf[offset] = hi;
+	  return offset + 8
+	}
+
+	Buffer.prototype.writeBigUInt64LE = defineBigIntMethod(function writeBigUInt64LE (value, offset = 0) {
+	  return wrtBigUInt64LE(this, value, offset, BigInt(0), BigInt('0xffffffffffffffff'))
+	});
+
+	Buffer.prototype.writeBigUInt64BE = defineBigIntMethod(function writeBigUInt64BE (value, offset = 0) {
+	  return wrtBigUInt64BE(this, value, offset, BigInt(0), BigInt('0xffffffffffffffff'))
+	});
+
+	Buffer.prototype.writeIntLE = function writeIntLE (value, offset, byteLength, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) {
+	    const limit = Math.pow(2, (8 * byteLength) - 1);
+
+	    checkInt(this, value, offset, byteLength, limit - 1, -limit);
+	  }
+
+	  let i = 0;
+	  let mul = 1;
+	  let sub = 0;
+	  this[offset] = value & 0xFF;
+	  while (++i < byteLength && (mul *= 0x100)) {
+	    if (value < 0 && sub === 0 && this[offset + i - 1] !== 0) {
+	      sub = 1;
+	    }
+	    this[offset + i] = ((value / mul) >> 0) - sub & 0xFF;
+	  }
+
+	  return offset + byteLength
+	};
+
+	Buffer.prototype.writeIntBE = function writeIntBE (value, offset, byteLength, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) {
+	    const limit = Math.pow(2, (8 * byteLength) - 1);
+
+	    checkInt(this, value, offset, byteLength, limit - 1, -limit);
+	  }
+
+	  let i = byteLength - 1;
+	  let mul = 1;
+	  let sub = 0;
+	  this[offset + i] = value & 0xFF;
+	  while (--i >= 0 && (mul *= 0x100)) {
+	    if (value < 0 && sub === 0 && this[offset + i + 1] !== 0) {
+	      sub = 1;
+	    }
+	    this[offset + i] = ((value / mul) >> 0) - sub & 0xFF;
+	  }
+
+	  return offset + byteLength
+	};
+
+	Buffer.prototype.writeInt8 = function writeInt8 (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 1, 0x7f, -0x80);
+	  if (value < 0) value = 0xff + value + 1;
+	  this[offset] = (value & 0xff);
+	  return offset + 1
+	};
+
+	Buffer.prototype.writeInt16LE = function writeInt16LE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 2, 0x7fff, -0x8000);
+	  this[offset] = (value & 0xff);
+	  this[offset + 1] = (value >>> 8);
+	  return offset + 2
+	};
+
+	Buffer.prototype.writeInt16BE = function writeInt16BE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 2, 0x7fff, -0x8000);
+	  this[offset] = (value >>> 8);
+	  this[offset + 1] = (value & 0xff);
+	  return offset + 2
+	};
+
+	Buffer.prototype.writeInt32LE = function writeInt32LE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 4, 0x7fffffff, -0x80000000);
+	  this[offset] = (value & 0xff);
+	  this[offset + 1] = (value >>> 8);
+	  this[offset + 2] = (value >>> 16);
+	  this[offset + 3] = (value >>> 24);
+	  return offset + 4
+	};
+
+	Buffer.prototype.writeInt32BE = function writeInt32BE (value, offset, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) checkInt(this, value, offset, 4, 0x7fffffff, -0x80000000);
+	  if (value < 0) value = 0xffffffff + value + 1;
+	  this[offset] = (value >>> 24);
+	  this[offset + 1] = (value >>> 16);
+	  this[offset + 2] = (value >>> 8);
+	  this[offset + 3] = (value & 0xff);
+	  return offset + 4
+	};
+
+	Buffer.prototype.writeBigInt64LE = defineBigIntMethod(function writeBigInt64LE (value, offset = 0) {
+	  return wrtBigUInt64LE(this, value, offset, -BigInt('0x8000000000000000'), BigInt('0x7fffffffffffffff'))
+	});
+
+	Buffer.prototype.writeBigInt64BE = defineBigIntMethod(function writeBigInt64BE (value, offset = 0) {
+	  return wrtBigUInt64BE(this, value, offset, -BigInt('0x8000000000000000'), BigInt('0x7fffffffffffffff'))
+	});
+
+	function checkIEEE754 (buf, value, offset, ext, max, min) {
+	  if (offset + ext > buf.length) throw new RangeError('Index out of range')
+	  if (offset < 0) throw new RangeError('Index out of range')
+	}
+
+	function writeFloat (buf, value, offset, littleEndian, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) {
+	    checkIEEE754(buf, value, offset, 4);
+	  }
+	  ieee754$1.write(buf, value, offset, littleEndian, 23, 4);
+	  return offset + 4
+	}
+
+	Buffer.prototype.writeFloatLE = function writeFloatLE (value, offset, noAssert) {
+	  return writeFloat(this, value, offset, true, noAssert)
+	};
+
+	Buffer.prototype.writeFloatBE = function writeFloatBE (value, offset, noAssert) {
+	  return writeFloat(this, value, offset, false, noAssert)
+	};
+
+	function writeDouble (buf, value, offset, littleEndian, noAssert) {
+	  value = +value;
+	  offset = offset >>> 0;
+	  if (!noAssert) {
+	    checkIEEE754(buf, value, offset, 8);
+	  }
+	  ieee754$1.write(buf, value, offset, littleEndian, 52, 8);
+	  return offset + 8
+	}
+
+	Buffer.prototype.writeDoubleLE = function writeDoubleLE (value, offset, noAssert) {
+	  return writeDouble(this, value, offset, true, noAssert)
+	};
+
+	Buffer.prototype.writeDoubleBE = function writeDoubleBE (value, offset, noAssert) {
+	  return writeDouble(this, value, offset, false, noAssert)
+	};
+
+	// copy(targetBuffer, targetStart=0, sourceStart=0, sourceEnd=buffer.length)
+	Buffer.prototype.copy = function copy (target, targetStart, start, end) {
+	  if (!Buffer.isBuffer(target)) throw new TypeError('argument should be a Buffer')
+	  if (!start) start = 0;
+	  if (!end && end !== 0) end = this.length;
+	  if (targetStart >= target.length) targetStart = target.length;
+	  if (!targetStart) targetStart = 0;
+	  if (end > 0 && end < start) end = start;
+
+	  // Copy 0 bytes; we're done
+	  if (end === start) return 0
+	  if (target.length === 0 || this.length === 0) return 0
+
+	  // Fatal error conditions
+	  if (targetStart < 0) {
+	    throw new RangeError('targetStart out of bounds')
+	  }
+	  if (start < 0 || start >= this.length) throw new RangeError('Index out of range')
+	  if (end < 0) throw new RangeError('sourceEnd out of bounds')
+
+	  // Are we oob?
+	  if (end > this.length) end = this.length;
+	  if (target.length - targetStart < end - start) {
+	    end = target.length - targetStart + start;
+	  }
+
+	  const len = end - start;
+
+	  if (this === target && typeof Uint8Array.prototype.copyWithin === 'function') {
+	    // Use built-in when available, missing from IE11
+	    this.copyWithin(targetStart, start, end);
+	  } else {
+	    Uint8Array.prototype.set.call(
+	      target,
+	      this.subarray(start, end),
+	      targetStart
+	    );
+	  }
+
+	  return len
+	};
+
+	// Usage:
+	//    buffer.fill(number[, offset[, end]])
+	//    buffer.fill(buffer[, offset[, end]])
+	//    buffer.fill(string[, offset[, end]][, encoding])
+	Buffer.prototype.fill = function fill (val, start, end, encoding) {
+	  // Handle string cases:
+	  if (typeof val === 'string') {
+	    if (typeof start === 'string') {
+	      encoding = start;
+	      start = 0;
+	      end = this.length;
+	    } else if (typeof end === 'string') {
+	      encoding = end;
+	      end = this.length;
+	    }
+	    if (encoding !== undefined && typeof encoding !== 'string') {
+	      throw new TypeError('encoding must be a string')
+	    }
+	    if (typeof encoding === 'string' && !Buffer.isEncoding(encoding)) {
+	      throw new TypeError('Unknown encoding: ' + encoding)
+	    }
+	    if (val.length === 1) {
+	      const code = val.charCodeAt(0);
+	      if ((encoding === 'utf8' && code < 128) ||
+	          encoding === 'latin1') {
+	        // Fast path: If `val` fits into a single byte, use that numeric value.
+	        val = code;
+	      }
+	    }
+	  } else if (typeof val === 'number') {
+	    val = val & 255;
+	  } else if (typeof val === 'boolean') {
+	    val = Number(val);
+	  }
+
+	  // Invalid ranges are not set to a default, so can range check early.
+	  if (start < 0 || this.length < start || this.length < end) {
+	    throw new RangeError('Out of range index')
+	  }
+
+	  if (end <= start) {
+	    return this
+	  }
+
+	  start = start >>> 0;
+	  end = end === undefined ? this.length : end >>> 0;
+
+	  if (!val) val = 0;
+
+	  let i;
+	  if (typeof val === 'number') {
+	    for (i = start; i < end; ++i) {
+	      this[i] = val;
+	    }
+	  } else {
+	    const bytes = Buffer.isBuffer(val)
+	      ? val
+	      : Buffer.from(val, encoding);
+	    const len = bytes.length;
+	    if (len === 0) {
+	      throw new TypeError('The value "' + val +
+	        '" is invalid for argument "value"')
+	    }
+	    for (i = 0; i < end - start; ++i) {
+	      this[i + start] = bytes[i % len];
+	    }
+	  }
+
+	  return this
+	};
+
+	// CUSTOM ERRORS
+	// =============
+
+	// Simplified versions from Node, changed for Buffer-only usage
+	const errors = {};
+	function E (sym, getMessage, Base) {
+	  errors[sym] = class NodeError extends Base {
+	    constructor () {
+	      super();
+
+	      Object.defineProperty(this, 'message', {
+	        value: getMessage.apply(this, arguments),
+	        writable: true,
+	        configurable: true
+	      });
+
+	      // Add the error code to the name to include it in the stack trace.
+	      this.name = `${this.name} [${sym}]`;
+	      // Access the stack to generate the error message including the error code
+	      // from the name.
+	      this.stack; // eslint-disable-line no-unused-expressions
+	      // Reset the name to the actual name.
+	      delete this.name;
+	    }
+
+	    get code () {
+	      return sym
+	    }
+
+	    set code (value) {
+	      Object.defineProperty(this, 'code', {
+	        configurable: true,
+	        enumerable: true,
+	        value,
+	        writable: true
+	      });
+	    }
+
+	    toString () {
+	      return `${this.name} [${sym}]: ${this.message}`
+	    }
+	  };
+	}
+
+	E('ERR_BUFFER_OUT_OF_BOUNDS',
+	  function (name) {
+	    if (name) {
+	      return `${name} is outside of buffer bounds`
+	    }
+
+	    return 'Attempt to access memory outside buffer bounds'
+	  }, RangeError);
+	E('ERR_INVALID_ARG_TYPE',
+	  function (name, actual) {
+	    return `The "${name}" argument must be of type number. Received type ${typeof actual}`
+	  }, TypeError);
+	E('ERR_OUT_OF_RANGE',
+	  function (str, range, input) {
+	    let msg = `The value of "${str}" is out of range.`;
+	    let received = input;
+	    if (Number.isInteger(input) && Math.abs(input) > 2 ** 32) {
+	      received = addNumericalSeparator(String(input));
+	    } else if (typeof input === 'bigint') {
+	      received = String(input);
+	      if (input > BigInt(2) ** BigInt(32) || input < -(BigInt(2) ** BigInt(32))) {
+	        received = addNumericalSeparator(received);
+	      }
+	      received += 'n';
+	    }
+	    msg += ` It must be ${range}. Received ${received}`;
+	    return msg
+	  }, RangeError);
+
+	function addNumericalSeparator (val) {
+	  let res = '';
+	  let i = val.length;
+	  const start = val[0] === '-' ? 1 : 0;
+	  for (; i >= start + 4; i -= 3) {
+	    res = `_${val.slice(i - 3, i)}${res}`;
+	  }
+	  return `${val.slice(0, i)}${res}`
+	}
+
+	// CHECK FUNCTIONS
+	// ===============
+
+	function checkBounds (buf, offset, byteLength) {
+	  validateNumber(offset, 'offset');
+	  if (buf[offset] === undefined || buf[offset + byteLength] === undefined) {
+	    boundsError(offset, buf.length - (byteLength + 1));
+	  }
+	}
+
+	function checkIntBI (value, min, max, buf, offset, byteLength) {
+	  if (value > max || value < min) {
+	    const n = typeof min === 'bigint' ? 'n' : '';
+	    let range;
+	    if (byteLength > 3) {
+	      if (min === 0 || min === BigInt(0)) {
+	        range = `>= 0${n} and < 2${n} ** ${(byteLength + 1) * 8}${n}`;
+	      } else {
+	        range = `>= -(2${n} ** ${(byteLength + 1) * 8 - 1}${n}) and < 2 ** ` +
+	                `${(byteLength + 1) * 8 - 1}${n}`;
+	      }
+	    } else {
+	      range = `>= ${min}${n} and <= ${max}${n}`;
+	    }
+	    throw new errors.ERR_OUT_OF_RANGE('value', range, value)
+	  }
+	  checkBounds(buf, offset, byteLength);
+	}
+
+	function validateNumber (value, name) {
+	  if (typeof value !== 'number') {
+	    throw new errors.ERR_INVALID_ARG_TYPE(name, 'number', value)
+	  }
+	}
+
+	function boundsError (value, length, type) {
+	  if (Math.floor(value) !== value) {
+	    validateNumber(value, type);
+	    throw new errors.ERR_OUT_OF_RANGE(type || 'offset', 'an integer', value)
+	  }
+
+	  if (length < 0) {
+	    throw new errors.ERR_BUFFER_OUT_OF_BOUNDS()
+	  }
+
+	  throw new errors.ERR_OUT_OF_RANGE(type || 'offset',
+	                                    `>= ${type ? 1 : 0} and <= ${length}`,
+	                                    value)
+	}
+
+	// HELPER FUNCTIONS
+	// ================
+
+	const INVALID_BASE64_RE = /[^+/0-9A-Za-z-_]/g;
+
+	function base64clean (str) {
+	  // Node takes equal signs as end of the Base64 encoding
+	  str = str.split('=')[0];
+	  // Node strips out invalid characters like \n and \t from the string, base64-js does not
+	  str = str.trim().replace(INVALID_BASE64_RE, '');
+	  // Node converts strings with length < 2 to ''
+	  if (str.length < 2) return ''
+	  // Node allows for non-padded base64 strings (missing trailing ===), base64-js does not
+	  while (str.length % 4 !== 0) {
+	    str = str + '=';
+	  }
+	  return str
+	}
+
+	function utf8ToBytes (string, units) {
+	  units = units || Infinity;
+	  let codePoint;
+	  const length = string.length;
+	  let leadSurrogate = null;
+	  const bytes = [];
+
+	  for (let i = 0; i < length; ++i) {
+	    codePoint = string.charCodeAt(i);
+
+	    // is surrogate component
+	    if (codePoint > 0xD7FF && codePoint < 0xE000) {
+	      // last char was a lead
+	      if (!leadSurrogate) {
+	        // no lead yet
+	        if (codePoint > 0xDBFF) {
+	          // unexpected trail
+	          if ((units -= 3) > -1) bytes.push(0xEF, 0xBF, 0xBD);
+	          continue
+	        } else if (i + 1 === length) {
+	          // unpaired lead
+	          if ((units -= 3) > -1) bytes.push(0xEF, 0xBF, 0xBD);
+	          continue
+	        }
+
+	        // valid lead
+	        leadSurrogate = codePoint;
+
+	        continue
+	      }
+
+	      // 2 leads in a row
+	      if (codePoint < 0xDC00) {
+	        if ((units -= 3) > -1) bytes.push(0xEF, 0xBF, 0xBD);
+	        leadSurrogate = codePoint;
+	        continue
+	      }
+
+	      // valid surrogate pair
+	      codePoint = (leadSurrogate - 0xD800 << 10 | codePoint - 0xDC00) + 0x10000;
+	    } else if (leadSurrogate) {
+	      // valid bmp char, but last char was a lead
+	      if ((units -= 3) > -1) bytes.push(0xEF, 0xBF, 0xBD);
+	    }
+
+	    leadSurrogate = null;
+
+	    // encode utf8
+	    if (codePoint < 0x80) {
+	      if ((units -= 1) < 0) break
+	      bytes.push(codePoint);
+	    } else if (codePoint < 0x800) {
+	      if ((units -= 2) < 0) break
+	      bytes.push(
+	        codePoint >> 0x6 | 0xC0,
+	        codePoint & 0x3F | 0x80
+	      );
+	    } else if (codePoint < 0x10000) {
+	      if ((units -= 3) < 0) break
+	      bytes.push(
+	        codePoint >> 0xC | 0xE0,
+	        codePoint >> 0x6 & 0x3F | 0x80,
+	        codePoint & 0x3F | 0x80
+	      );
+	    } else if (codePoint < 0x110000) {
+	      if ((units -= 4) < 0) break
+	      bytes.push(
+	        codePoint >> 0x12 | 0xF0,
+	        codePoint >> 0xC & 0x3F | 0x80,
+	        codePoint >> 0x6 & 0x3F | 0x80,
+	        codePoint & 0x3F | 0x80
+	      );
+	    } else {
+	      throw new Error('Invalid code point')
+	    }
+	  }
+
+	  return bytes
+	}
+
+	function asciiToBytes (str) {
+	  const byteArray = [];
+	  for (let i = 0; i < str.length; ++i) {
+	    // Node's code seems to be doing this and not & 0x7F..
+	    byteArray.push(str.charCodeAt(i) & 0xFF);
+	  }
+	  return byteArray
+	}
+
+	function utf16leToBytes (str, units) {
+	  let c, hi, lo;
+	  const byteArray = [];
+	  for (let i = 0; i < str.length; ++i) {
+	    if ((units -= 2) < 0) break
+
+	    c = str.charCodeAt(i);
+	    hi = c >> 8;
+	    lo = c % 256;
+	    byteArray.push(lo);
+	    byteArray.push(hi);
+	  }
+
+	  return byteArray
+	}
+
+	function base64ToBytes (str) {
+	  return base64.toByteArray(base64clean(str))
+	}
+
+	function blitBuffer (src, dst, offset, length) {
+	  let i;
+	  for (i = 0; i < length; ++i) {
+	    if ((i + offset >= dst.length) || (i >= src.length)) break
+	    dst[i + offset] = src[i];
+	  }
+	  return i
+	}
+
+	// ArrayBuffer or Uint8Array objects from other contexts (i.e. iframes) do not pass
+	// the `instanceof` check but they should be treated as of that type.
+	// See: https://github.com/feross/buffer/issues/166
+	function isInstance (obj, type) {
+	  return obj instanceof type ||
+	    (obj != null && obj.constructor != null && obj.constructor.name != null &&
+	      obj.constructor.name === type.name)
+	}
+	function numberIsNaN (obj) {
+	  // For IE11 support
+	  return obj !== obj // eslint-disable-line no-self-compare
+	}
+
+	// Create lookup table for `toString('hex')`
+	// See: https://github.com/feross/buffer/issues/219
+	const hexSliceLookupTable = (function () {
+	  const alphabet = '0123456789abcdef';
+	  const table = new Array(256);
+	  for (let i = 0; i < 16; ++i) {
+	    const i16 = i * 16;
+	    for (let j = 0; j < 16; ++j) {
+	      table[i16 + j] = alphabet[i] + alphabet[j];
+	    }
+	  }
+	  return table
+	})();
+
+	// Return not function with Error if BigInt not supported
+	function defineBigIntMethod (fn) {
+	  return typeof BigInt === 'undefined' ? BufferBigIntNotDefined : fn
+	}
+
+	function BufferBigIntNotDefined () {
+	  throw new Error('BigInt not supported')
+	} 
+} (buffer));
+
+/*
+ * Lazy Node.js module access — safe on mobile where fs/path don't exist.
+ * On desktop: uses real Node.js modules.
+ * On mobile: path is shimmed, fs is null (callers must check).
+ *
+ * Uses eval-based require to prevent rollup from hoisting the call
+ * to the top of the bundle (which would crash on mobile at load time).
+ */
+// Use window (not activeWindow): Buffer/require are Node.js globals,
+// identical in all Obsidian windows including popouts.
+const g = window;
+if (typeof g.Buffer === "undefined") {
+    g.Buffer = buffer.Buffer;
+}
+// Access Node's require at runtime without eval (Obsidian review rejects eval).
+// g.require exists in Electron (desktop) and is undefined on mobile.
+function safeRequire(id) {
+    try {
+        return g.require ? g.require(id) : null;
+    }
+    catch (e) {
+        return null;
+    }
+}
+// --- fs ---
+const _fs = safeRequire("fs");
+// --- path: use Node's if available, otherwise a minimal shim ---
+const _path = (() => {
+    const nodePath = safeRequire("path");
+    if (nodePath)
+        return nodePath;
+    // mobile: browser-compatible path shim
+    const sep = "/";
+    return {
+        sep,
+        join: (...parts) => {
+            const joined = parts.filter(Boolean).join(sep);
+            return joined.replace(/\/+/g, "/");
+        },
+        parse: (p) => {
+            const idx = p.lastIndexOf(sep);
+            const dir = idx >= 0 ? p.substring(0, idx) : "";
+            const base = idx >= 0 ? p.substring(idx + 1) : p;
+            const dotIdx = base.lastIndexOf(".");
+            const ext = dotIdx > 0 ? base.substring(dotIdx) : "";
+            const name = dotIdx > 0 ? base.substring(0, dotIdx) : base;
+            return { dir, base, ext, name };
+        },
+        basename: (p, ext) => {
+            let base = p.substring(p.lastIndexOf(sep) + 1);
+            if (ext && base.endsWith(ext))
+                base = base.slice(0, -ext.length);
+            return base;
+        },
+        extname: (p) => {
+            const base = p.substring(p.lastIndexOf(sep) + 1);
+            const dotIdx = base.lastIndexOf(".");
+            return dotIdx > 0 ? base.substring(dotIdx) : "";
+        },
+        dirname: (p) => {
+            const idx = p.lastIndexOf(sep);
+            return idx >= 0 ? p.substring(0, idx) : "";
+        },
+        relative: (from, to) => {
+            const fromParts = from.split(sep).filter(Boolean);
+            const toParts = to.split(sep).filter(Boolean);
+            let i = 0;
+            while (i < fromParts.length && i < toParts.length && fromParts[i] === toParts[i]) {
+                i++;
+            }
+            const up = fromParts.length - i;
+            const result = [...Array(up).fill(".."), ...toParts.slice(i)];
+            return result.join(sep);
+        },
+    };
+})();
+const nodeFs = _fs;
+const nodePath$1 = _path;
+
 var lib$3 = {};
 
 var FsPromise = {};
+
+var _nodeStub_fs = {}; const promises$1 = {};
+
+var _nodeStub_fs$1 = /*#__PURE__*/Object.freeze({
+    __proto__: null,
+    'default': _nodeStub_fs,
+    promises: promises$1
+});
+
+var require$$0$1 = /*@__PURE__*/getAugmentedNamespace(_nodeStub_fs$1);
 
 /**
  * Module convert fs functions to promise based functions
  */
 Object.defineProperty(FsPromise, "__esModule", { value: true });
 FsPromise.readFile = FsPromise.writeFileSync = FsPromise.writeFile = FsPromise.read = FsPromise.open = FsPromise.close = FsPromise.stat = FsPromise.createReadStream = FsPromise.pathExists = void 0;
-const fs$1 = fs__default["default"];
-FsPromise.pathExists = fs$1.existsSync;
-FsPromise.createReadStream = fs$1.createReadStream;
+const fs$2 = require$$0$1;
+FsPromise.pathExists = fs$2.existsSync;
+FsPromise.createReadStream = fs$2.createReadStream;
 async function stat(path) {
     return new Promise((resolve, reject) => {
-        fs$1.stat(path, (err, stats) => {
+        fs$2.stat(path, (err, stats) => {
             if (err)
                 reject(err);
             else
@@ -104,7 +2534,7 @@ async function stat(path) {
 FsPromise.stat = stat;
 async function close(fd) {
     return new Promise((resolve, reject) => {
-        fs$1.close(fd, err => {
+        fs$2.close(fd, err => {
             if (err)
                 reject(err);
             else
@@ -115,7 +2545,7 @@ async function close(fd) {
 FsPromise.close = close;
 async function open(path, mode) {
     return new Promise((resolve, reject) => {
-        fs$1.open(path, mode, (err, fd) => {
+        fs$2.open(path, mode, (err, fd) => {
             if (err)
                 reject(err);
             else
@@ -126,7 +2556,7 @@ async function open(path, mode) {
 FsPromise.open = open;
 async function read(fd, buffer, offset, length, position) {
     return new Promise((resolve, reject) => {
-        fs$1.read(fd, buffer, offset, length, position, (err, bytesRead, _buffer) => {
+        fs$2.read(fd, buffer, offset, length, position, (err, bytesRead, _buffer) => {
             if (err)
                 reject(err);
             else
@@ -137,7 +2567,7 @@ async function read(fd, buffer, offset, length, position) {
 FsPromise.read = read;
 async function writeFile(path, data) {
     return new Promise((resolve, reject) => {
-        fs$1.writeFile(path, data, err => {
+        fs$2.writeFile(path, data, err => {
             if (err)
                 reject(err);
             else
@@ -147,12 +2577,12 @@ async function writeFile(path, data) {
 }
 FsPromise.writeFile = writeFile;
 function writeFileSync(path, data) {
-    fs$1.writeFileSync(path, data);
+    fs$2.writeFileSync(path, data);
 }
 FsPromise.writeFileSync = writeFileSync;
 async function readFile(path) {
     return new Promise((resolve, reject) => {
-        fs$1.readFile(path, (err, buffer) => {
+        fs$2.readFile(path, (err, buffer) => {
             if (err)
                 reject(err);
             else
@@ -646,7 +3076,7 @@ Object.defineProperty(FileTokenizer$1, "__esModule", { value: true });
 FileTokenizer$1.fromFile = FileTokenizer$1.FileTokenizer = void 0;
 const AbstractTokenizer_1 = AbstractTokenizer$1;
 const peek_readable_1 = lib$2;
-const fs = FsPromise;
+const fs$1 = FsPromise;
 class FileTokenizer extends AbstractTokenizer_1.AbstractTokenizer {
     constructor(fd, fileInfo) {
         super(fileInfo);
@@ -661,7 +3091,7 @@ class FileTokenizer extends AbstractTokenizer_1.AbstractTokenizer {
     async readBuffer(uint8Array, options) {
         const normOptions = this.normalizeOptions(uint8Array, options);
         this.position = normOptions.position;
-        const res = await fs.read(this.fd, uint8Array, normOptions.offset, normOptions.length, normOptions.position);
+        const res = await fs$1.read(this.fd, uint8Array, normOptions.offset, normOptions.length, normOptions.position);
         this.position += res.bytesRead;
         if (res.bytesRead < normOptions.length && (!options || !options.mayBeLess)) {
             throw new peek_readable_1.EndOfStreamError();
@@ -676,23 +3106,23 @@ class FileTokenizer extends AbstractTokenizer_1.AbstractTokenizer {
      */
     async peekBuffer(uint8Array, options) {
         const normOptions = this.normalizeOptions(uint8Array, options);
-        const res = await fs.read(this.fd, uint8Array, normOptions.offset, normOptions.length, normOptions.position);
+        const res = await fs$1.read(this.fd, uint8Array, normOptions.offset, normOptions.length, normOptions.position);
         if ((!normOptions.mayBeLess) && res.bytesRead < normOptions.length) {
             throw new peek_readable_1.EndOfStreamError();
         }
         return res.bytesRead;
     }
     async close() {
-        return fs.close(this.fd);
+        return fs$1.close(this.fd);
     }
 }
 FileTokenizer$1.FileTokenizer = FileTokenizer;
 async function fromFile$1(sourceFilePath) {
-    const stat = await fs.stat(sourceFilePath);
+    const stat = await fs$1.stat(sourceFilePath);
     if (!stat.isFile) {
         throw new Error(`File not a file: ${sourceFilePath}`);
     }
-    const fd = await fs.open(sourceFilePath, 'r');
+    const fd = await fs$1.open(sourceFilePath, 'r');
     return new FileTokenizer(fd, { path: sourceFilePath, size: stat.size });
 }
 FileTokenizer$1.fromFile = fromFile$1;
@@ -727,95 +3157,6 @@ FileTokenizer$1.fromFile = fromFile$1;
 } (lib$3));
 
 var lib$1 = {};
-
-var ieee754 = {};
-
-/*! ieee754. BSD-3-Clause License. Feross Aboukhadijeh <https://feross.org/opensource> */
-
-ieee754.read = function (buffer, offset, isLE, mLen, nBytes) {
-  var e, m;
-  var eLen = (nBytes * 8) - mLen - 1;
-  var eMax = (1 << eLen) - 1;
-  var eBias = eMax >> 1;
-  var nBits = -7;
-  var i = isLE ? (nBytes - 1) : 0;
-  var d = isLE ? -1 : 1;
-  var s = buffer[offset + i];
-
-  i += d;
-
-  e = s & ((1 << (-nBits)) - 1);
-  s >>= (-nBits);
-  nBits += eLen;
-  for (; nBits > 0; e = (e * 256) + buffer[offset + i], i += d, nBits -= 8) {}
-
-  m = e & ((1 << (-nBits)) - 1);
-  e >>= (-nBits);
-  nBits += mLen;
-  for (; nBits > 0; m = (m * 256) + buffer[offset + i], i += d, nBits -= 8) {}
-
-  if (e === 0) {
-    e = 1 - eBias;
-  } else if (e === eMax) {
-    return m ? NaN : ((s ? -1 : 1) * Infinity)
-  } else {
-    m = m + Math.pow(2, mLen);
-    e = e - eBias;
-  }
-  return (s ? -1 : 1) * m * Math.pow(2, e - mLen)
-};
-
-ieee754.write = function (buffer, value, offset, isLE, mLen, nBytes) {
-  var e, m, c;
-  var eLen = (nBytes * 8) - mLen - 1;
-  var eMax = (1 << eLen) - 1;
-  var eBias = eMax >> 1;
-  var rt = (mLen === 23 ? Math.pow(2, -24) - Math.pow(2, -77) : 0);
-  var i = isLE ? 0 : (nBytes - 1);
-  var d = isLE ? 1 : -1;
-  var s = value < 0 || (value === 0 && 1 / value < 0) ? 1 : 0;
-
-  value = Math.abs(value);
-
-  if (isNaN(value) || value === Infinity) {
-    m = isNaN(value) ? 1 : 0;
-    e = eMax;
-  } else {
-    e = Math.floor(Math.log(value) / Math.LN2);
-    if (value * (c = Math.pow(2, -e)) < 1) {
-      e--;
-      c *= 2;
-    }
-    if (e + eBias >= 1) {
-      value += rt / c;
-    } else {
-      value += rt * Math.pow(2, 1 - eBias);
-    }
-    if (value * c >= 2) {
-      e++;
-      c /= 2;
-    }
-
-    if (e + eBias >= eMax) {
-      m = 0;
-      e = eMax;
-    } else if (e + eBias >= 1) {
-      m = ((value * c) - 1) * Math.pow(2, mLen);
-      e = e + eBias;
-    } else {
-      m = value * Math.pow(2, eBias - 1) * Math.pow(2, mLen);
-      e = 0;
-    }
-  }
-
-  for (; mLen >= 8; buffer[offset + i] = m & 0xff, i += d, m /= 256, mLen -= 8) {}
-
-  e = (e << mLen) | m;
-  eLen += mLen;
-  for (; eLen > 0; buffer[offset + i] = e & 0xff, i += d, e /= 256, eLen -= 8) {}
-
-  buffer[offset + i - d] |= s * 128;
-};
 
 (function (exports) {
 	Object.defineProperty(exports, "__esModule", { value: true });
@@ -3103,7 +5444,7 @@ var util$3 = {};
 	const nameRegexp = '[' + nameStartChar + '][' + nameChar + ']*';
 	const regexName = new RegExp('^' + nameRegexp + '$');
 
-	const getAllMatches = function(string, regex) {
+	const getAllMatches = function (string, regex) {
 	  const matches = [];
 	  let match = regex.exec(string);
 	  while (match) {
@@ -3119,16 +5460,16 @@ var util$3 = {};
 	  return matches;
 	};
 
-	const isName = function(string) {
+	const isName = function (string) {
 	  const match = regexName.exec(string);
 	  return !(match === null || typeof match === 'undefined');
 	};
 
-	exports.isExist = function(v) {
+	exports.isExist = function (v) {
 	  return typeof v !== 'undefined';
 	};
 
-	exports.isEmptyObject = function(obj) {
+	exports.isEmptyObject = function (obj) {
 	  return Object.keys(obj).length === 0;
 	};
 
@@ -3137,13 +5478,13 @@ var util$3 = {};
 	 * @param {*} target
 	 * @param {*} a
 	 */
-	exports.merge = function(target, a, arrayMode) {
+	exports.merge = function (target, a, arrayMode) {
 	  if (a) {
 	    const keys = Object.keys(a); // will return an array of own properties
 	    const len = keys.length; //don't make it inline
 	    for (let i = 0; i < len; i++) {
 	      if (arrayMode === 'strict') {
-	        target[keys[i]] = [ a[keys[i]] ];
+	        target[keys[i]] = [a[keys[i]]];
 	      } else {
 	        target[keys[i]] = a[keys[i]];
 	      }
@@ -3154,7 +5495,7 @@ var util$3 = {};
 	  return Object.assign(b,a);
 	} */
 
-	exports.getValue = function(v) {
+	exports.getValue = function (v) {
 	  if (exports.isExist(v)) {
 	    return v;
 	  } else {
@@ -3162,12 +5503,29 @@ var util$3 = {};
 	  }
 	};
 
-	// const fakeCall = function(a) {return a;};
-	// const fakeCallNoReturn = function() {};
+	/**
+	 * Dangerous property names that could lead to prototype pollution or security issues
+	 */
+	const DANGEROUS_PROPERTY_NAMES = [
+	  // '__proto__',
+	  // 'constructor',
+	  // 'prototype',
+	  'hasOwnProperty',
+	  'toString',
+	  'valueOf',
+	  '__defineGetter__',
+	  '__defineSetter__',
+	  '__lookupGetter__',
+	  '__lookupSetter__'
+	];
+
+	const criticalProperties = ["__proto__", "constructor", "prototype"];
 
 	exports.isName = isName;
 	exports.getAllMatches = getAllMatches;
-	exports.nameRegexp = nameRegexp; 
+	exports.nameRegexp = nameRegexp;
+	exports.DANGEROUS_PROPERTY_NAMES = DANGEROUS_PROPERTY_NAMES;
+	exports.criticalProperties = criticalProperties; 
 } (util$3));
 
 const util$2 = util$3;
@@ -3592,49 +5950,147 @@ function getPositionFromMatch(match) {
 
 var OptionsBuilder = {};
 
-const defaultOptions$1 = {
-    preserveOrder: false,
-    attributeNamePrefix: '@_',
-    attributesGroupName: false,
-    textNodeName: '#text',
-    ignoreAttributes: true,
-    removeNSPrefix: false, // remove NS from tag name or attribute name if true
-    allowBooleanAttributes: false, //a tag can have attributes without any value
-    //ignoreRootElement : false,
-    parseTagValue: true,
-    parseAttributeValue: false,
-    trimValues: true, //Trim string values of tag and attributes
-    cdataPropName: false,
-    numberParseOptions: {
-      hex: true,
-      leadingZeros: true,
-      eNotation: true
-    },
-    tagValueProcessor: function(tagName, val) {
-      return val;
-    },
-    attributeValueProcessor: function(attrName, val) {
-      return val;
-    },
-    stopNodes: [], //nested tags will not be parsed even for errors
-    alwaysCreateTextNode: false,
-    isArray: () => false,
-    commentPropName: false,
-    unpairedTags: [],
-    processEntities: true,
-    htmlEntities: false,
-    ignoreDeclaration: false,
-    ignorePiTags: false,
-    transformTagName: false,
-    transformAttributeName: false,
-    updateTag: function(tagName, jPath, attrs){
-      return tagName
-    },
-    // skipEmptyListItem: false
+const { DANGEROUS_PROPERTY_NAMES, criticalProperties } = util$3;
+
+const defaultOnDangerousProperty = (name) => {
+  if (DANGEROUS_PROPERTY_NAMES.includes(name)) {
+    return "__" + name;
+  }
+  return name;
 };
-   
-const buildOptions$1 = function(options) {
-    return Object.assign({}, defaultOptions$1, options);
+const defaultOptions$1 = {
+  preserveOrder: false,
+  attributeNamePrefix: '@_',
+  attributesGroupName: false,
+  textNodeName: '#text',
+  ignoreAttributes: true,
+  removeNSPrefix: false, // remove NS from tag name or attribute name if true
+  allowBooleanAttributes: false, //a tag can have attributes without any value
+  //ignoreRootElement : false,
+  parseTagValue: true,
+  parseAttributeValue: false,
+  trimValues: true, //Trim string values of tag and attributes
+  cdataPropName: false,
+  numberParseOptions: {
+    hex: true,
+    leadingZeros: true,
+    eNotation: true
+  },
+  tagValueProcessor: function (tagName, val) {
+    return val;
+  },
+  attributeValueProcessor: function (attrName, val) {
+    return val;
+  },
+  stopNodes: [], //nested tags will not be parsed even for errors
+  alwaysCreateTextNode: false,
+  isArray: () => false,
+  commentPropName: false,
+  unpairedTags: [],
+  processEntities: true,
+  htmlEntities: false,
+  ignoreDeclaration: false,
+  ignorePiTags: false,
+  transformTagName: false,
+  transformAttributeName: false,
+  updateTag: function (tagName, jPath, attrs) {
+    return tagName
+  },
+  // skipEmptyListItem: false
+  captureMetaData: false,
+  maxNestedTags: 100,
+  strictReservedNames: true,
+  onDangerousProperty: defaultOnDangerousProperty
+};
+/**
+ * Validates that a property name is safe to use
+ * @param {string} propertyName - The property name to validate
+ * @param {string} optionName - The option field name (for error message)
+ * @throws {Error} If property name is dangerous
+ */
+function validatePropertyName(propertyName, optionName) {
+  if (typeof propertyName !== 'string') {
+    return; // Only validate string property names
+  }
+
+  const normalized = propertyName.toLowerCase();
+  if (DANGEROUS_PROPERTY_NAMES.some(dangerous => normalized === dangerous.toLowerCase())) {
+    throw new Error(
+      `[SECURITY] Invalid ${optionName}: "${propertyName}" is a reserved JavaScript keyword that could cause prototype pollution`
+    );
+  }
+
+  if (criticalProperties.some(dangerous => normalized === dangerous.toLowerCase())) {
+    throw new Error(
+      `[SECURITY] Invalid ${optionName}: "${propertyName}" is a reserved JavaScript keyword that could cause prototype pollution`
+    );
+  }
+}
+
+/**
+ * Normalizes processEntities option for backward compatibility
+ * @param {boolean|object} value 
+ * @returns {object} Always returns normalized object
+ */
+function normalizeProcessEntities(value) {
+  // Boolean backward compatibility
+  if (typeof value === 'boolean') {
+    return {
+      enabled: value, // true or false
+      maxEntitySize: 10000,
+      maxExpansionDepth: 10,
+      maxTotalExpansions: 1000,
+      maxExpandedLength: 100000,
+      allowedTags: null,
+      tagFilter: null
+    };
+  }
+
+  // Object config - merge with defaults
+  if (typeof value === 'object' && value !== null) {
+    return {
+      enabled: value.enabled !== false,
+      maxEntitySize: Math.max(1, value.maxEntitySize ?? 10000),
+      maxExpansionDepth: Math.max(1, value.maxExpansionDepth ?? 10000),
+      maxTotalExpansions: Math.max(1, value.maxTotalExpansions ?? Infinity),
+      maxExpandedLength: Math.max(1, value.maxExpandedLength ?? 100000),
+      maxEntityCount: Math.max(1, value.maxEntityCount ?? 1000),
+      allowedTags: value.allowedTags ?? null,
+      tagFilter: value.tagFilter ?? null
+    };
+  }
+
+  // Default to enabled with limits
+  return normalizeProcessEntities(true);
+}
+
+const buildOptions$1 = function (options) {
+  const built = Object.assign({}, defaultOptions$1, options);
+
+
+  // Validate property names to prevent prototype pollution
+  const propertyNameOptions = [
+    { value: built.attributeNamePrefix, name: 'attributeNamePrefix' },
+    { value: built.attributesGroupName, name: 'attributesGroupName' },
+    { value: built.textNodeName, name: 'textNodeName' },
+    { value: built.cdataPropName, name: 'cdataPropName' },
+    { value: built.commentPropName, name: 'commentPropName' }
+  ];
+
+  for (const { value, name } of propertyNameOptions) {
+    if (value) {
+      validatePropertyName(value, name);
+    }
+  }
+
+  if (built.onDangerousProperty === null) {
+    built.onDangerousProperty = defaultOnDangerousProperty;
+  }
+
+  // Always normalize processEntities for backward compatibility and validation
+  built.processEntities = normalizeProcessEntities(built.processEntities);
+  //console.debug(built.processEntities)
+  return built;
 };
 
 OptionsBuilder.buildOptions = buildOptions$1;
@@ -3665,157 +6121,413 @@ var xmlNode$1 = XmlNode;
 
 const util$1 = util$3;
 
-//TODO: handle comments
-function readDocType$1(xmlData, i){
-    
-    const entities = {};
-    if( xmlData[i + 3] === 'O' &&
-         xmlData[i + 4] === 'C' &&
-         xmlData[i + 5] === 'T' &&
-         xmlData[i + 6] === 'Y' &&
-         xmlData[i + 7] === 'P' &&
-         xmlData[i + 8] === 'E')
-    {    
-        i = i+9;
-        let angleBracketsCount = 1;
-        let hasBody = false, comment = false;
-        let exp = "";
-        for(;i<xmlData.length;i++){
-            if (xmlData[i] === '<' && !comment) { //Determine the tag type
-                if( hasBody && isEntity(xmlData, i)){
-                    i += 7; 
-                    let entityName, val;
-                    [entityName, val,i] = readEntityExp(xmlData,i+1);
-                    if(val.indexOf("&") === -1) //Parameter entities are not supported
-                        entities[ validateEntityName(entityName) ] = {
-                            regx : RegExp( `&${entityName};`,"g"),
-                            val: val
-                        };
-                }
-                else if( hasBody && isElement(xmlData, i))  i += 8;//Not supported
-                else if( hasBody && isAttlist(xmlData, i))  i += 8;//Not supported
-                else if( hasBody && isNotation(xmlData, i)) i += 9;//Not supported
-                else if( isComment)                         comment = true;
-                else                                        throw new Error("Invalid DOCTYPE");
+class DocTypeReader$1 {
+    constructor(options) {
+        this.suppressValidationErr = !options;
+        this.options = options || {};
+    }
 
-                angleBracketsCount++;
-                exp = "";
-            } else if (xmlData[i] === '>') { //Read tag content
-                if(comment){
-                    if( xmlData[i - 1] === "-" && xmlData[i - 2] === "-"){
-                        comment = false;
+    readDocType(xmlData, i) {
+        const entities = Object.create(null);
+        let entityCount = 0;
+
+        if (xmlData[i + 3] === 'O' &&
+            xmlData[i + 4] === 'C' &&
+            xmlData[i + 5] === 'T' &&
+            xmlData[i + 6] === 'Y' &&
+            xmlData[i + 7] === 'P' &&
+            xmlData[i + 8] === 'E') {
+
+            i = i + 9;
+            let angleBracketsCount = 1;
+            let hasBody = false, comment = false;
+            let exp = "";
+
+            for (; i < xmlData.length; i++) {
+                if (xmlData[i] === '<' && !comment) { //Determine the tag type
+                    if (hasBody && hasSeq(xmlData, "!ENTITY", i)) {
+                        i += 7;
+                        let entityName, val;
+                        [entityName, val, i] = this.readEntityExp(xmlData, i + 1, this.suppressValidationErr);
+                        if (val.indexOf("&") === -1) { //Parameter entities are not supported
+                            if (this.options.enabled !== false &&
+                                this.options.maxEntityCount != null &&
+                                entityCount >= this.options.maxEntityCount) {
+                                throw new Error(
+                                    `Entity count (${entityCount + 1}) exceeds maximum allowed (${this.options.maxEntityCount})`
+                                );
+                            }
+                            //const escaped = entityName.replace(/[.\-+*:]/g, '\\.');
+                            const escaped = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            entities[entityName] = {
+                                regx: RegExp(`&${escaped};`, "g"),
+                                val: val
+                            };
+                            entityCount++;
+                        }
+                    } else if (hasBody && hasSeq(xmlData, "!ELEMENT", i)) {
+                        i += 8; //Not supported
+                        const { index } = this.readElementExp(xmlData, i + 1);
+                        i = index;
+                    } else if (hasBody && hasSeq(xmlData, "!ATTLIST", i)) {
+                        i += 8; //Not supported
+                        // const {index} = this.readAttlistExp(xmlData,i+1);
+                        // i = index;
+                    } else if (hasBody && hasSeq(xmlData, "!NOTATION", i)) {
+                        i += 9; //Not supported
+                        const { index } = this.readNotationExp(xmlData, i + 1, this.suppressValidationErr);
+                        i = index;
+                    } else if (hasSeq(xmlData, "!--", i)) {
+                        comment = true;
+                    } else {
+                        throw new Error(`Invalid DOCTYPE`);
+                    }
+
+                    angleBracketsCount++;
+                    exp = "";
+                } else if (xmlData[i] === '>') { //Read tag content
+                    if (comment) {
+                        if (xmlData[i - 1] === "-" && xmlData[i - 2] === "-") {
+                            comment = false;
+                            angleBracketsCount--;
+                        }
+                    } else {
                         angleBracketsCount--;
                     }
-                }else {
-                    angleBracketsCount--;
+                    if (angleBracketsCount === 0) {
+                        break;
+                    }
+                } else if (xmlData[i] === '[') {
+                    hasBody = true;
+                } else {
+                    exp += xmlData[i];
                 }
-                if (angleBracketsCount === 0) {
-                  break;
-                }
-            }else if( xmlData[i] === '['){
-                hasBody = true;
-            }else {
-                exp += xmlData[i];
+            }
+
+            if (angleBracketsCount !== 0) {
+                throw new Error(`Unclosed DOCTYPE`);
+            }
+        } else {
+            throw new Error(`Invalid Tag instead of DOCTYPE`);
+        }
+
+        return { entities, i };
+    }
+
+    readEntityExp(xmlData, i) {
+        //External entities are not supported
+        //    <!ENTITY ext SYSTEM "http://normal-website.com" >
+
+        //Parameter entities are not supported
+        //    <!ENTITY entityname "&anotherElement;">
+
+        //Internal entities are supported
+        //    <!ENTITY entityname "replacement text">
+
+        // Skip leading whitespace after <!ENTITY
+        i = skipWhitespace(xmlData, i);
+
+        // Read entity name
+        let entityName = "";
+        while (i < xmlData.length && !/\s/.test(xmlData[i]) && xmlData[i] !== '"' && xmlData[i] !== "'") {
+            entityName += xmlData[i];
+            i++;
+        }
+        validateEntityName(entityName);
+
+        // Skip whitespace after entity name
+        i = skipWhitespace(xmlData, i);
+
+        // Check for unsupported constructs (external entities or parameter entities)
+        if (!this.suppressValidationErr) {
+            if (xmlData.substring(i, i + 6).toUpperCase() === "SYSTEM") {
+                throw new Error("External entities are not supported");
+            } else if (xmlData[i] === "%") {
+                throw new Error("Parameter entities are not supported");
             }
         }
-        if(angleBracketsCount !== 0){
-            throw new Error(`Unclosed DOCTYPE`);
+
+        // Read entity value (internal entity)
+        let entityValue = "";
+        [i, entityValue] = this.readIdentifierVal(xmlData, i, "entity");
+
+        // Validate entity size
+        if (this.options.enabled !== false &&
+            this.options.maxEntitySize != null &&
+            entityValue.length > this.options.maxEntitySize) {
+            throw new Error(
+                `Entity "${entityName}" size (${entityValue.length}) exceeds maximum allowed size (${this.options.maxEntitySize})`
+            );
         }
-    }else {
-        throw new Error(`Invalid Tag instead of DOCTYPE`);
+
+        i--;
+        return [entityName, entityValue, i];
     }
-    return {entities, i};
-}
 
-function readEntityExp(xmlData,i){
-    //External entities are not supported
-    //    <!ENTITY ext SYSTEM "http://normal-website.com" >
+    readNotationExp(xmlData, i) {
+        // Skip leading whitespace after <!NOTATION
+        i = skipWhitespace(xmlData, i);
 
-    //Parameter entities are not supported
-    //    <!ENTITY entityname "&anotherElement;">
+        // Read notation name
+        let notationName = "";
+        while (i < xmlData.length && !/\s/.test(xmlData[i])) {
+            notationName += xmlData[i];
+            i++;
+        }
+        !this.suppressValidationErr && validateEntityName(notationName);
 
-    //Internal entities are supported
-    //    <!ENTITY entityname "replacement text">
-    
-    //read EntityName
-    let entityName = "";
-    for (; i < xmlData.length && (xmlData[i] !== "'" && xmlData[i] !== '"' ); i++) {
-        // if(xmlData[i] === " ") continue;
-        // else 
-        entityName += xmlData[i];
+        // Skip whitespace after notation name
+        i = skipWhitespace(xmlData, i);
+
+        // Check identifier type (SYSTEM or PUBLIC)
+        const identifierType = xmlData.substring(i, i + 6).toUpperCase();
+        if (!this.suppressValidationErr && identifierType !== "SYSTEM" && identifierType !== "PUBLIC") {
+            throw new Error(`Expected SYSTEM or PUBLIC, found "${identifierType}"`);
+        }
+        i += identifierType.length;
+
+        // Skip whitespace after identifier type
+        i = skipWhitespace(xmlData, i);
+
+        // Read public identifier (if PUBLIC)
+        let publicIdentifier = null;
+        let systemIdentifier = null;
+
+        if (identifierType === "PUBLIC") {
+            [i, publicIdentifier] = this.readIdentifierVal(xmlData, i, "publicIdentifier");
+
+            // Skip whitespace after public identifier
+            i = skipWhitespace(xmlData, i);
+
+            // Optionally read system identifier
+            if (xmlData[i] === '"' || xmlData[i] === "'") {
+                [i, systemIdentifier] = this.readIdentifierVal(xmlData, i, "systemIdentifier");
+            }
+        } else if (identifierType === "SYSTEM") {
+            // Read system identifier (mandatory for SYSTEM)
+            [i, systemIdentifier] = this.readIdentifierVal(xmlData, i, "systemIdentifier");
+
+            if (!this.suppressValidationErr && !systemIdentifier) {
+                throw new Error("Missing mandatory system identifier for SYSTEM notation");
+            }
+        }
+
+        return { notationName, publicIdentifier, systemIdentifier, index: --i };
     }
-    entityName = entityName.trim();
-    if(entityName.indexOf(" ") !== -1) throw new Error("External entites are not supported");
 
-    //read Entity Value
-    const startChar = xmlData[i++];
-    let val = "";
-    for (; i < xmlData.length && xmlData[i] !== startChar ; i++) {
-        val += xmlData[i];
+    readIdentifierVal(xmlData, i, type) {
+        let identifierVal = "";
+        const startChar = xmlData[i];
+        if (startChar !== '"' && startChar !== "'") {
+            throw new Error(`Expected quoted string, found "${startChar}"`);
+        }
+        i++;
+
+        while (i < xmlData.length && xmlData[i] !== startChar) {
+            identifierVal += xmlData[i];
+            i++;
+        }
+
+        if (xmlData[i] !== startChar) {
+            throw new Error(`Unterminated ${type} value`);
+        }
+        i++;
+        return [i, identifierVal];
     }
-    return [entityName, val, i];
+
+    readElementExp(xmlData, i) {
+        // <!ELEMENT br EMPTY>
+        // <!ELEMENT div ANY>
+        // <!ELEMENT title (#PCDATA)>
+        // <!ELEMENT book (title, author+)>
+        // <!ELEMENT name (content-model)>
+
+        // Skip leading whitespace after <!ELEMENT
+        i = skipWhitespace(xmlData, i);
+
+        // Read element name
+        let elementName = "";
+        while (i < xmlData.length && !/\s/.test(xmlData[i])) {
+            elementName += xmlData[i];
+            i++;
+        }
+
+        // Validate element name
+        if (!this.suppressValidationErr && !util$1.isName(elementName)) {
+            throw new Error(`Invalid element name: "${elementName}"`);
+        }
+
+        // Skip whitespace after element name
+        i = skipWhitespace(xmlData, i);
+        let contentModel = "";
+
+        // Expect '(' to start content model
+        if (xmlData[i] === "E" && hasSeq(xmlData, "MPTY", i)) {
+            i += 4;
+        } else if (xmlData[i] === "A" && hasSeq(xmlData, "NY", i)) {
+            i += 2;
+        } else if (xmlData[i] === "(") {
+            i++; // Move past '('
+
+            // Read content model
+            while (i < xmlData.length && xmlData[i] !== ")") {
+                contentModel += xmlData[i];
+                i++;
+            }
+            if (xmlData[i] !== ")") {
+                throw new Error("Unterminated content model");
+            }
+        } else if (!this.suppressValidationErr) {
+            throw new Error(`Invalid Element Expression, found "${xmlData[i]}"`);
+        }
+
+        return {
+            elementName,
+            contentModel: contentModel.trim(),
+            index: i
+        };
+    }
+
+    readAttlistExp(xmlData, i) {
+        // Skip leading whitespace after <!ATTLIST
+        i = skipWhitespace(xmlData, i);
+
+        // Read element name
+        let elementName = "";
+        while (i < xmlData.length && !/\s/.test(xmlData[i])) {
+            elementName += xmlData[i];
+            i++;
+        }
+
+        // Validate element name
+        validateEntityName(elementName);
+
+        // Skip whitespace after element name
+        i = skipWhitespace(xmlData, i);
+
+        // Read attribute name
+        let attributeName = "";
+        while (i < xmlData.length && !/\s/.test(xmlData[i])) {
+            attributeName += xmlData[i];
+            i++;
+        }
+
+        // Validate attribute name
+        if (!validateEntityName(attributeName)) {
+            throw new Error(`Invalid attribute name: "${attributeName}"`);
+        }
+
+        // Skip whitespace after attribute name
+        i = skipWhitespace(xmlData, i);
+
+        // Read attribute type
+        let attributeType = "";
+        if (xmlData.substring(i, i + 8).toUpperCase() === "NOTATION") {
+            attributeType = "NOTATION";
+            i += 8; // Move past "NOTATION"
+
+            // Skip whitespace after "NOTATION"
+            i = skipWhitespace(xmlData, i);
+
+            // Expect '(' to start the list of notations
+            if (xmlData[i] !== "(") {
+                throw new Error(`Expected '(', found "${xmlData[i]}"`);
+            }
+            i++; // Move past '('
+
+            // Read the list of allowed notations
+            let allowedNotations = [];
+            while (i < xmlData.length && xmlData[i] !== ")") {
+                let notation = "";
+                while (i < xmlData.length && xmlData[i] !== "|" && xmlData[i] !== ")") {
+                    notation += xmlData[i];
+                    i++;
+                }
+
+                // Validate notation name
+                notation = notation.trim();
+                if (!validateEntityName(notation)) {
+                    throw new Error(`Invalid notation name: "${notation}"`);
+                }
+
+                allowedNotations.push(notation);
+
+                // Skip '|' separator or exit loop
+                if (xmlData[i] === "|") {
+                    i++; // Move past '|'
+                    i = skipWhitespace(xmlData, i); // Skip optional whitespace after '|'
+                }
+            }
+
+            if (xmlData[i] !== ")") {
+                throw new Error("Unterminated list of notations");
+            }
+            i++; // Move past ')'
+
+            // Store the allowed notations as part of the attribute type
+            attributeType += " (" + allowedNotations.join("|") + ")";
+        } else {
+            // Handle simple types (e.g., CDATA, ID, IDREF, etc.)
+            while (i < xmlData.length && !/\s/.test(xmlData[i])) {
+                attributeType += xmlData[i];
+                i++;
+            }
+
+            // Validate simple attribute type
+            const validTypes = ["CDATA", "ID", "IDREF", "IDREFS", "ENTITY", "ENTITIES", "NMTOKEN", "NMTOKENS"];
+            if (!this.suppressValidationErr && !validTypes.includes(attributeType.toUpperCase())) {
+                throw new Error(`Invalid attribute type: "${attributeType}"`);
+            }
+        }
+
+        // Skip whitespace after attribute type
+        i = skipWhitespace(xmlData, i);
+
+        // Read default value
+        let defaultValue = "";
+        if (xmlData.substring(i, i + 8).toUpperCase() === "#REQUIRED") {
+            defaultValue = "#REQUIRED";
+            i += 8;
+        } else if (xmlData.substring(i, i + 7).toUpperCase() === "#IMPLIED") {
+            defaultValue = "#IMPLIED";
+            i += 7;
+        } else {
+            [i, defaultValue] = this.readIdentifierVal(xmlData, i, "ATTLIST");
+        }
+
+        return {
+            elementName,
+            attributeName,
+            attributeType,
+            defaultValue,
+            index: i
+        };
+    }
 }
 
-function isComment(xmlData, i){
-    if(xmlData[i+1] === '!' &&
-    xmlData[i+2] === '-' &&
-    xmlData[i+3] === '-') return true
-    return false
-}
-function isEntity(xmlData, i){
-    if(xmlData[i+1] === '!' &&
-    xmlData[i+2] === 'E' &&
-    xmlData[i+3] === 'N' &&
-    xmlData[i+4] === 'T' &&
-    xmlData[i+5] === 'I' &&
-    xmlData[i+6] === 'T' &&
-    xmlData[i+7] === 'Y') return true
-    return false
-}
-function isElement(xmlData, i){
-    if(xmlData[i+1] === '!' &&
-    xmlData[i+2] === 'E' &&
-    xmlData[i+3] === 'L' &&
-    xmlData[i+4] === 'E' &&
-    xmlData[i+5] === 'M' &&
-    xmlData[i+6] === 'E' &&
-    xmlData[i+7] === 'N' &&
-    xmlData[i+8] === 'T') return true
-    return false
+// Helper functions
+const skipWhitespace = (data, index) => {
+    while (index < data.length && /\s/.test(data[index])) {
+        index++;
+    }
+    return index;
+};
+
+function hasSeq(data, seq, i) {
+    for (let j = 0; j < seq.length; j++) {
+        if (seq[j] !== data[i + j + 1]) return false;
+    }
+    return true;
 }
 
-function isAttlist(xmlData, i){
-    if(xmlData[i+1] === '!' &&
-    xmlData[i+2] === 'A' &&
-    xmlData[i+3] === 'T' &&
-    xmlData[i+4] === 'T' &&
-    xmlData[i+5] === 'L' &&
-    xmlData[i+6] === 'I' &&
-    xmlData[i+7] === 'S' &&
-    xmlData[i+8] === 'T') return true
-    return false
-}
-function isNotation(xmlData, i){
-    if(xmlData[i+1] === '!' &&
-    xmlData[i+2] === 'N' &&
-    xmlData[i+3] === 'O' &&
-    xmlData[i+4] === 'T' &&
-    xmlData[i+5] === 'A' &&
-    xmlData[i+6] === 'T' &&
-    xmlData[i+7] === 'I' &&
-    xmlData[i+8] === 'O' &&
-    xmlData[i+9] === 'N') return true
-    return false
-}
-
-function validateEntityName(name){
+function validateEntityName(name) {
     if (util$1.isName(name))
-	return name;
+        return name;
     else
         throw new Error(`Invalid entity name ${name}`);
 }
 
-var DocTypeReader = readDocType$1;
+var DocTypeReader_1 = DocTypeReader$1;
 
 const hexRegex = /^[-+]?0x[a-fA-F0-9]+$/;
 const numRegex = /^([\-\+])?(0*)([0-9]*(\.[0-9]*)?)$/;
@@ -3953,7 +6665,7 @@ var ignoreAttributes = getIgnoreAttributesFn$2;
 
 const util = util$3;
 const xmlNode = xmlNode$1;
-const readDocType = DocTypeReader;
+const DocTypeReader = DocTypeReader_1;
 const toNumber = strnum;
 const getIgnoreAttributesFn$1 = ignoreAttributes;
 
@@ -3964,19 +6676,19 @@ const getIgnoreAttributesFn$1 = ignoreAttributes;
 //const tagsRegx = new RegExp("<(\\/?[\\w:\\-\._]+)([^>]*)>(\\s*"+cdataRegx+")*([^<]+)?","g");
 //const tagsRegx = new RegExp("<(\\/?)((\\w*:)?([\\w:\\-\._]+))([^>]*)>([^<]*)("+cdataRegx+"([^<]*))*([^<]+)?","g");
 
-class OrderedObjParser$1{
-  constructor(options){
+class OrderedObjParser$1 {
+  constructor(options) {
     this.options = options;
     this.currentNode = null;
     this.tagsNodeStack = [];
     this.docTypeEntities = {};
     this.lastEntities = {
-      "apos" : { regex: /&(apos|#39|#x27);/g, val : "'"},
-      "gt" : { regex: /&(gt|#62|#x3E);/g, val : ">"},
-      "lt" : { regex: /&(lt|#60|#x3C);/g, val : "<"},
-      "quot" : { regex: /&(quot|#34|#x22);/g, val : "\""},
+      "apos": { regex: /&(apos|#39|#x27);/g, val: "'" },
+      "gt": { regex: /&(gt|#62|#x3E);/g, val: ">" },
+      "lt": { regex: /&(lt|#60|#x3C);/g, val: "<" },
+      "quot": { regex: /&(quot|#34|#x22);/g, val: "\"" },
     };
-    this.ampEntity = { regex: /&(amp|#38|#x26);/g, val : "&"};
+    this.ampEntity = { regex: /&(amp|#38|#x26);/g, val: "&" };
     this.htmlEntities = {
       "space": { regex: /&(nbsp|#160);/g, val: " " },
       // "lt" : { regex: /&(lt|#60);/g, val: "<" },
@@ -3984,15 +6696,15 @@ class OrderedObjParser$1{
       // "amp" : { regex: /&(amp|#38);/g, val: "&" },
       // "quot" : { regex: /&(quot|#34);/g, val: "\"" },
       // "apos" : { regex: /&(apos|#39);/g, val: "'" },
-      "cent" : { regex: /&(cent|#162);/g, val: "¢" },
-      "pound" : { regex: /&(pound|#163);/g, val: "£" },
-      "yen" : { regex: /&(yen|#165);/g, val: "¥" },
-      "euro" : { regex: /&(euro|#8364);/g, val: "€" },
-      "copyright" : { regex: /&(copy|#169);/g, val: "©" },
-      "reg" : { regex: /&(reg|#174);/g, val: "®" },
-      "inr" : { regex: /&(inr|#8377);/g, val: "₹" },
-      "num_dec": { regex: /&#([0-9]{1,7});/g, val : (_, str) => String.fromCharCode(Number.parseInt(str, 10)) },
-      "num_hex": { regex: /&#x([0-9a-fA-F]{1,6});/g, val : (_, str) => String.fromCharCode(Number.parseInt(str, 16)) },
+      "cent": { regex: /&(cent|#162);/g, val: "¢" },
+      "pound": { regex: /&(pound|#163);/g, val: "£" },
+      "yen": { regex: /&(yen|#165);/g, val: "¥" },
+      "euro": { regex: /&(euro|#8364);/g, val: "€" },
+      "copyright": { regex: /&(copy|#169);/g, val: "©" },
+      "reg": { regex: /&(reg|#174);/g, val: "®" },
+      "inr": { regex: /&(inr|#8377);/g, val: "₹" },
+      "num_dec": { regex: /&#([0-9]{1,7});/g, val: (_, str) => fromCodePoint(str, 10, "&#") },
+      "num_hex": { regex: /&#x([0-9a-fA-F]{1,6});/g, val: (_, str) => fromCodePoint(str, 16, "&#x") },
     };
     this.addExternalEntities = addExternalEntities;
     this.parseXml = parseXml;
@@ -4005,17 +6717,34 @@ class OrderedObjParser$1{
     this.saveTextToParentTag = saveTextToParentTag;
     this.addChild = addChild;
     this.ignoreAttributesFn = getIgnoreAttributesFn$1(this.options.ignoreAttributes);
+    this.entityExpansionCount = 0;
+    this.currentExpandedLength = 0;
+
+    if (this.options.stopNodes && this.options.stopNodes.length > 0) {
+      this.stopNodesExact = new Set();
+      this.stopNodesWildcard = new Set();
+      for (let i = 0; i < this.options.stopNodes.length; i++) {
+        const stopNodeExp = this.options.stopNodes[i];
+        if (typeof stopNodeExp !== 'string') continue;
+        if (stopNodeExp.startsWith("*.")) {
+          this.stopNodesWildcard.add(stopNodeExp.substring(2));
+        } else {
+          this.stopNodesExact.add(stopNodeExp);
+        }
+      }
+    }
   }
 
 }
 
-function addExternalEntities(externalEntities){
+function addExternalEntities(externalEntities) {
   const entKeys = Object.keys(externalEntities);
   for (let i = 0; i < entKeys.length; i++) {
     const ent = entKeys[i];
+    const escaped = ent.replace(/[.\-+*:]/g, '\\.');
     this.lastEntities[ent] = {
-       regex: new RegExp("&"+ent+";","g"),
-       val : externalEntities[ent]
+      regex: new RegExp("&" + escaped + ";", "g"),
+      val: externalEntities[ent]
     };
   }
 }
@@ -4034,23 +6763,23 @@ function parseTextData(val, tagName, jPath, dontTrim, hasAttributes, isLeafNode,
     if (this.options.trimValues && !dontTrim) {
       val = val.trim();
     }
-    if(val.length > 0){
-      if(!escapeEntities) val = this.replaceEntitiesValue(val);
-      
+    if (val.length > 0) {
+      if (!escapeEntities) val = this.replaceEntitiesValue(val, tagName, jPath);
+
       const newval = this.options.tagValueProcessor(tagName, val, jPath, hasAttributes, isLeafNode);
-      if(newval === null || newval === undefined){
+      if (newval === null || newval === undefined) {
         //don't parse
         return val;
-      }else if(typeof newval !== typeof val || newval !== val){
+      } else if (typeof newval !== typeof val || newval !== val) {
         //overwrite
         return newval;
-      }else if(this.options.trimValues){
+      } else if (this.options.trimValues) {
         return parseValue(val, this.options.parseTagValue, this.options.numberParseOptions);
-      }else {
+      } else {
         const trimmedVal = val.trim();
-        if(trimmedVal === val){
+        if (trimmedVal === val) {
           return parseValue(val, this.options.parseTagValue, this.options.numberParseOptions);
-        }else {
+        } else {
           return val;
         }
       }
@@ -4095,20 +6824,20 @@ function buildAttributesMap(attrStr, jPath, tagName) {
         if (this.options.transformAttributeName) {
           aName = this.options.transformAttributeName(aName);
         }
-        if(aName === "__proto__") aName  = "#__proto__";
+        aName = sanitizeName(aName, this.options);
         if (oldVal !== undefined) {
           if (this.options.trimValues) {
             oldVal = oldVal.trim();
           }
-          oldVal = this.replaceEntitiesValue(oldVal);
+          oldVal = this.replaceEntitiesValue(oldVal, tagName, jPath);
           const newVal = this.options.attributeValueProcessor(attrName, oldVal, jPath);
-          if(newVal === null || newVal === undefined){
+          if (newVal === null || newVal === undefined) {
             //don't parse
             attrs[aName] = oldVal;
-          }else if(typeof newVal !== typeof oldVal || newVal !== oldVal){
+          } else if (typeof newVal !== typeof oldVal || newVal !== oldVal) {
             //overwrite
             attrs[aName] = newVal;
-          }else {
+          } else {
             //parse
             attrs[aName] = parseValue(
               oldVal,
@@ -4133,46 +6862,52 @@ function buildAttributesMap(attrStr, jPath, tagName) {
   }
 }
 
-const parseXml = function(xmlData) {
+const parseXml = function (xmlData) {
   xmlData = xmlData.replace(/\r\n?/g, "\n"); //TODO: remove this line
   const xmlObj = new xmlNode('!xml');
   let currentNode = xmlObj;
   let textData = "";
   let jPath = "";
-  for(let i=0; i< xmlData.length; i++){//for each char in XML data
+
+  // Reset entity expansion counters for this document
+  this.entityExpansionCount = 0;
+  this.currentExpandedLength = 0;
+
+  const docTypeReader = new DocTypeReader(this.options.processEntities);
+  for (let i = 0; i < xmlData.length; i++) {//for each char in XML data
     const ch = xmlData[i];
-    if(ch === '<'){
+    if (ch === '<') {
       // const nextIndex = i+1;
       // const _2ndChar = xmlData[nextIndex];
-      if( xmlData[i+1] === '/') {//Closing Tag
+      if (xmlData[i + 1] === '/') {//Closing Tag
         const closeIndex = findClosingIndex(xmlData, ">", i, "Closing Tag is not closed.");
-        let tagName = xmlData.substring(i+2,closeIndex).trim();
+        let tagName = xmlData.substring(i + 2, closeIndex).trim();
 
-        if(this.options.removeNSPrefix){
+        if (this.options.removeNSPrefix) {
           const colonIndex = tagName.indexOf(":");
-          if(colonIndex !== -1){
-            tagName = tagName.substr(colonIndex+1);
+          if (colonIndex !== -1) {
+            tagName = tagName.substr(colonIndex + 1);
           }
         }
 
-        if(this.options.transformTagName) {
+        if (this.options.transformTagName) {
           tagName = this.options.transformTagName(tagName);
         }
 
-        if(currentNode){
+        if (currentNode) {
           textData = this.saveTextToParentTag(textData, currentNode, jPath);
         }
 
         //check if last tag of nested tag was unpaired tag
-        const lastTagName = jPath.substring(jPath.lastIndexOf(".")+1);
-        if(tagName && this.options.unpairedTags.indexOf(tagName) !== -1 ){
+        const lastTagName = jPath.substring(jPath.lastIndexOf(".") + 1);
+        if (tagName && this.options.unpairedTags.indexOf(tagName) !== -1) {
           throw new Error(`Unpaired tag can not be used as closing tag: </${tagName}>`);
         }
         let propIndex = 0;
-        if(lastTagName && this.options.unpairedTags.indexOf(lastTagName) !== -1 ){
-          propIndex = jPath.lastIndexOf('.', jPath.lastIndexOf('.')-1);
+        if (lastTagName && this.options.unpairedTags.indexOf(lastTagName) !== -1) {
+          propIndex = jPath.lastIndexOf('.', jPath.lastIndexOf('.') - 1);
           this.tagsNodeStack.pop();
-        }else {
+        } else {
           propIndex = jPath.lastIndexOf(".");
         }
         jPath = jPath.substring(0, propIndex);
@@ -4180,72 +6915,85 @@ const parseXml = function(xmlData) {
         currentNode = this.tagsNodeStack.pop();//avoid recursion, set the parent tag scope
         textData = "";
         i = closeIndex;
-      } else if( xmlData[i+1] === '?') {
+      } else if (xmlData[i + 1] === '?') {
 
-        let tagData = readTagExp(xmlData,i, false, "?>");
-        if(!tagData) throw new Error("Pi Tag is not closed.");
+        let tagData = readTagExp(xmlData, i, false, "?>");
+        if (!tagData) throw new Error("Pi Tag is not closed.");
 
         textData = this.saveTextToParentTag(textData, currentNode, jPath);
-        if( (this.options.ignoreDeclaration && tagData.tagName === "?xml") || this.options.ignorePiTags);else {
-  
+        if ((this.options.ignoreDeclaration && tagData.tagName === "?xml") || this.options.ignorePiTags) ; else {
+
           const childNode = new xmlNode(tagData.tagName);
           childNode.add(this.options.textNodeName, "");
-          
-          if(tagData.tagName !== tagData.tagExp && tagData.attrExpPresent){
+
+          if (tagData.tagName !== tagData.tagExp && tagData.attrExpPresent) {
             childNode[":@"] = this.buildAttributesMap(tagData.tagExp, jPath, tagData.tagName);
           }
-          this.addChild(currentNode, childNode, jPath);
-
+          this.addChild(currentNode, childNode, jPath, i);
         }
 
 
         i = tagData.closeIndex + 1;
-      } else if(xmlData.substr(i + 1, 3) === '!--') {
-        const endIndex = findClosingIndex(xmlData, "-->", i+4, "Comment is not closed.");
-        if(this.options.commentPropName){
+      } else if (xmlData.substr(i + 1, 3) === '!--') {
+        const endIndex = findClosingIndex(xmlData, "-->", i + 4, "Comment is not closed.");
+        if (this.options.commentPropName) {
           const comment = xmlData.substring(i + 4, endIndex - 2);
 
           textData = this.saveTextToParentTag(textData, currentNode, jPath);
 
-          currentNode.add(this.options.commentPropName, [ { [this.options.textNodeName] : comment } ]);
+          currentNode.add(this.options.commentPropName, [{ [this.options.textNodeName]: comment }]);
         }
         i = endIndex;
-      } else if( xmlData.substr(i + 1, 2) === '!D') {
-        const result = readDocType(xmlData, i);
+      } else if (xmlData.substr(i + 1, 2) === '!D') {
+        const result = docTypeReader.readDocType(xmlData, i);
         this.docTypeEntities = result.entities;
         i = result.i;
-      }else if(xmlData.substr(i + 1, 2) === '![') {
+      } else if (xmlData.substr(i + 1, 2) === '![') {
         const closeIndex = findClosingIndex(xmlData, "]]>", i, "CDATA is not closed.") - 2;
-        const tagExp = xmlData.substring(i + 9,closeIndex);
+        const tagExp = xmlData.substring(i + 9, closeIndex);
 
         textData = this.saveTextToParentTag(textData, currentNode, jPath);
 
         let val = this.parseTextData(tagExp, currentNode.tagname, jPath, true, false, true, true);
-        if(val == undefined) val = "";
+        if (val == undefined) val = "";
 
         //cdata should be set even if it is 0 length string
-        if(this.options.cdataPropName){
-          currentNode.add(this.options.cdataPropName, [ { [this.options.textNodeName] : tagExp } ]);
-        }else {
+        if (this.options.cdataPropName) {
+          currentNode.add(this.options.cdataPropName, [{ [this.options.textNodeName]: tagExp }]);
+        } else {
           currentNode.add(this.options.textNodeName, val);
         }
-        
+
         i = closeIndex + 2;
-      }else {//Opening tag
-        let result = readTagExp(xmlData,i, this.options.removeNSPrefix);
-        let tagName= result.tagName;
+      } else {//Opening tag
+        let result = readTagExp(xmlData, i, this.options.removeNSPrefix);
+        let tagName = result.tagName;
         const rawTagName = result.rawTagName;
         let tagExp = result.tagExp;
         let attrExpPresent = result.attrExpPresent;
         let closeIndex = result.closeIndex;
 
         if (this.options.transformTagName) {
-          tagName = this.options.transformTagName(tagName);
+          //console.log(tagExp, tagName)
+          const newTagName = this.options.transformTagName(tagName);
+          if (tagExp === tagName) {
+            tagExp = newTagName;
+          }
+          tagName = newTagName;
         }
-        
+
+        if (this.options.strictReservedNames &&
+          (tagName === this.options.commentPropName
+            || tagName === this.options.cdataPropName
+            || tagName === this.options.textNodeName
+            || tagName === this.options.attributesGroupName
+          )) {
+          throw new Error(`Invalid tag name: ${tagName}`);
+        }
+
         //save text as child node
         if (currentNode && textData) {
-          if(currentNode.tagname !== '!xml'){
+          if (currentNode.tagname !== '!xml') {
             //when nested tag is found
             textData = this.saveTextToParentTag(textData, currentNode, jPath, false);
           }
@@ -4253,80 +7001,99 @@ const parseXml = function(xmlData) {
 
         //check if last tag was unpaired tag
         const lastTag = currentNode;
-        if(lastTag && this.options.unpairedTags.indexOf(lastTag.tagname) !== -1 ){
+        if (lastTag && this.options.unpairedTags.indexOf(lastTag.tagname) !== -1) {
           currentNode = this.tagsNodeStack.pop();
           jPath = jPath.substring(0, jPath.lastIndexOf("."));
         }
-        if(tagName !== xmlObj.tagname){
+        if (tagName !== xmlObj.tagname) {
           jPath += jPath ? "." + tagName : tagName;
         }
-        if (this.isItStopNode(this.options.stopNodes, jPath, tagName)) {
+        const startIndex = i;
+        if (this.isItStopNode(this.stopNodesExact, this.stopNodesWildcard, jPath, tagName)) {
           let tagContent = "";
           //self-closing tag
-          if(tagExp.length > 0 && tagExp.lastIndexOf("/") === tagExp.length - 1){
-            if(tagName[tagName.length - 1] === "/"){ //remove trailing '/'
+          if (tagExp.length > 0 && tagExp.lastIndexOf("/") === tagExp.length - 1) {
+            if (tagName[tagName.length - 1] === "/") { //remove trailing '/'
               tagName = tagName.substr(0, tagName.length - 1);
               jPath = jPath.substr(0, jPath.length - 1);
               tagExp = tagName;
-            }else {
+            } else {
               tagExp = tagExp.substr(0, tagExp.length - 1);
             }
             i = result.closeIndex;
           }
           //unpaired tag
-          else if(this.options.unpairedTags.indexOf(tagName) !== -1){
-            
+          else if (this.options.unpairedTags.indexOf(tagName) !== -1) {
+
             i = result.closeIndex;
           }
           //normal tag
           else {
             //read until closing tag is found
             const result = this.readStopNodeData(xmlData, rawTagName, closeIndex + 1);
-            if(!result) throw new Error(`Unexpected end of ${rawTagName}`);
+            if (!result) throw new Error(`Unexpected end of ${rawTagName}`);
             i = result.i;
             tagContent = result.tagContent;
           }
 
           const childNode = new xmlNode(tagName);
-          if(tagName !== tagExp && attrExpPresent){
+          if (tagName !== tagExp && attrExpPresent) {
             childNode[":@"] = this.buildAttributesMap(tagExp, jPath, tagName);
           }
-          if(tagContent) {
+          if (tagContent) {
             tagContent = this.parseTextData(tagContent, tagName, jPath, true, attrExpPresent, true, true);
           }
-          
+
           jPath = jPath.substr(0, jPath.lastIndexOf("."));
           childNode.add(this.options.textNodeName, tagContent);
-          
-          this.addChild(currentNode, childNode, jPath);
-        }else {
-  //selfClosing tag
-          if(tagExp.length > 0 && tagExp.lastIndexOf("/") === tagExp.length - 1){
-            if(tagName[tagName.length - 1] === "/"){ //remove trailing '/'
+
+          this.addChild(currentNode, childNode, jPath, startIndex);
+        } else {
+          //selfClosing tag
+          if (tagExp.length > 0 && tagExp.lastIndexOf("/") === tagExp.length - 1) {
+            if (tagName[tagName.length - 1] === "/") { //remove trailing '/'
               tagName = tagName.substr(0, tagName.length - 1);
               jPath = jPath.substr(0, jPath.length - 1);
               tagExp = tagName;
-            }else {
+            } else {
               tagExp = tagExp.substr(0, tagExp.length - 1);
             }
-            
-            if(this.options.transformTagName) {
-              tagName = this.options.transformTagName(tagName);
+
+            if (this.options.transformTagName) {
+              const newTagName = this.options.transformTagName(tagName);
+              if (tagExp === tagName) {
+                tagExp = newTagName;
+              }
+              tagName = newTagName;
             }
 
             const childNode = new xmlNode(tagName);
-            if(tagName !== tagExp && attrExpPresent){
+            if (tagName !== tagExp && attrExpPresent) {
               childNode[":@"] = this.buildAttributesMap(tagExp, jPath, tagName);
             }
-            this.addChild(currentNode, childNode, jPath);
+            this.addChild(currentNode, childNode, jPath, startIndex);
             jPath = jPath.substr(0, jPath.lastIndexOf("."));
           }
-    //opening tag
+          else if (this.options.unpairedTags.indexOf(tagName) !== -1) {//unpaired tag
+            const childNode = new xmlNode(tagName);
+            if (tagName !== tagExp && attrExpPresent) {
+              childNode[":@"] = this.buildAttributesMap(tagExp, jPath);
+            }
+            this.addChild(currentNode, childNode, jPath, startIndex);
+            jPath = jPath.substr(0, jPath.lastIndexOf("."));
+            i = result.closeIndex;
+            // Continue to next iteration without changing currentNode
+            continue;
+          }
+          //opening tag
           else {
-            const childNode = new xmlNode( tagName);
+            const childNode = new xmlNode(tagName);
+            if (this.tagsNodeStack.length > this.options.maxNestedTags) {
+              throw new Error("Maximum nested tags exceeded");
+            }
             this.tagsNodeStack.push(currentNode);
-            
-            if(tagName !== tagExp && attrExpPresent){
+
+            if (tagName !== tagExp && attrExpPresent) {
               childNode[":@"] = this.buildAttributesMap(tagExp, jPath, tagName);
             }
             this.addChild(currentNode, childNode, jPath);
@@ -4336,57 +7103,140 @@ const parseXml = function(xmlData) {
           i = closeIndex;
         }
       }
-    }else {
+    } else {
       textData += xmlData[i];
     }
   }
   return xmlObj.child;
 };
 
-function addChild(currentNode, childNode, jPath){
+function addChild(currentNode, childNode, jPath, startIndex) {
+  // unset startIndex if not requested
+  if (!this.options.captureMetaData) startIndex = undefined;
   const result = this.options.updateTag(childNode.tagname, jPath, childNode[":@"]);
-  if(result === false);else if(typeof result === "string"){
+  if (result === false) ; else if (typeof result === "string") {
     childNode.tagname = result;
-    currentNode.addChild(childNode);
-  }else {
-    currentNode.addChild(childNode);
+    currentNode.addChild(childNode, startIndex);
+  } else {
+    currentNode.addChild(childNode, startIndex);
   }
 }
 
-const replaceEntitiesValue$1 = function(val){
+const replaceEntitiesValue$1 = function (val, tagName, jPath) {
+  // Performance optimization: Early return if no entities to replace
+  if (val.indexOf('&') === -1) {
+    return val;
+  }
 
-  if(this.options.processEntities){
-    for(let entityName in this.docTypeEntities){
-      const entity = this.docTypeEntities[entityName];
-      val = val.replace( entity.regx, entity.val);
+  const entityConfig = this.options.processEntities;
+
+  if (!entityConfig.enabled) {
+    return val;
+  }
+
+  // Check tag-specific filtering
+  if (entityConfig.allowedTags) {
+    if (!entityConfig.allowedTags.includes(tagName)) {
+      return val; // Skip entity replacement for current tag as not set
     }
-    for(let entityName in this.lastEntities){
-      const entity = this.lastEntities[entityName];
-      val = val.replace( entity.regex, entity.val);
+  }
+
+  if (entityConfig.tagFilter) {
+    if (!entityConfig.tagFilter(tagName, jPath)) {
+      return val; // Skip based on custom filter
     }
-    if(this.options.htmlEntities){
-      for(let entityName in this.htmlEntities){
-        const entity = this.htmlEntities[entityName];
-        val = val.replace( entity.regex, entity.val);
+  }
+
+  // Replace DOCTYPE entities
+  for (let entityName in this.docTypeEntities) {
+    const entity = this.docTypeEntities[entityName];
+    const matches = val.match(entity.regx);
+
+    if (matches) {
+      // Track expansions
+      this.entityExpansionCount += matches.length;
+
+      // Check expansion limit
+      if (entityConfig.maxTotalExpansions &&
+        this.entityExpansionCount > entityConfig.maxTotalExpansions) {
+        throw new Error(
+          `Entity expansion limit exceeded: ${this.entityExpansionCount} > ${entityConfig.maxTotalExpansions}`
+        );
+      }
+
+      // Store length before replacement
+      const lengthBefore = val.length;
+      val = val.replace(entity.regx, entity.val);
+
+      // Check expanded length immediately after replacement
+      if (entityConfig.maxExpandedLength) {
+        this.currentExpandedLength += (val.length - lengthBefore);
+
+        if (this.currentExpandedLength > entityConfig.maxExpandedLength) {
+          throw new Error(
+            `Total expanded content size exceeded: ${this.currentExpandedLength} > ${entityConfig.maxExpandedLength}`
+          );
+        }
       }
     }
-    val = val.replace( this.ampEntity.regex, this.ampEntity.val);
   }
+  if (val.indexOf('&') === -1) return val;  // Early exit
+
+  // Replace standard entities
+  for (const entityName of Object.keys(this.lastEntities)) {
+    const entity = this.lastEntities[entityName];
+    const matches = val.match(entity.regex);
+    if (matches) {
+      this.entityExpansionCount += matches.length;
+      if (entityConfig.maxTotalExpansions &&
+        this.entityExpansionCount > entityConfig.maxTotalExpansions) {
+        throw new Error(
+          `Entity expansion limit exceeded: ${this.entityExpansionCount} > ${entityConfig.maxTotalExpansions}`
+        );
+      }
+    }
+    val = val.replace(entity.regex, entity.val);
+  }
+  if (val.indexOf('&') === -1) return val;  // Early exit
+
+  // Replace HTML entities if enabled
+  if (this.options.htmlEntities) {
+    for (const entityName of Object.keys(this.htmlEntities)) {
+      const entity = this.htmlEntities[entityName];
+      const matches = val.match(entity.regex);
+      if (matches) {
+        //console.log(matches);
+        this.entityExpansionCount += matches.length;
+        if (entityConfig.maxTotalExpansions &&
+          this.entityExpansionCount > entityConfig.maxTotalExpansions) {
+          throw new Error(
+            `Entity expansion limit exceeded: ${this.entityExpansionCount} > ${entityConfig.maxTotalExpansions}`
+          );
+        }
+      }
+      val = val.replace(entity.regex, entity.val);
+    }
+  }
+
+  // Replace ampersand entity last
+  val = val.replace(this.ampEntity.regex, this.ampEntity.val);
+
   return val;
 };
-function saveTextToParentTag(textData, currentNode, jPath, isLeafNode) {
+
+function saveTextToParentTag(textData, parentNode, jPath, isLeafNode) {
   if (textData) { //store previously collected data as textNode
-    if(isLeafNode === undefined) isLeafNode = currentNode.child.length === 0;
-    
+    if (isLeafNode === undefined) isLeafNode = parentNode.child.length === 0;
+
     textData = this.parseTextData(textData,
-      currentNode.tagname,
+      parentNode.tagname,
       jPath,
       false,
-      currentNode[":@"] ? Object.keys(currentNode[":@"]).length !== 0 : false,
+      parentNode[":@"] ? Object.keys(parentNode[":@"]).length !== 0 : false,
       isLeafNode);
 
     if (textData !== undefined && textData !== "")
-      currentNode.add(this.options.textNodeName, textData);
+      parentNode.add(this.options.textNodeName, textData);
     textData = "";
   }
   return textData;
@@ -4394,17 +7244,14 @@ function saveTextToParentTag(textData, currentNode, jPath, isLeafNode) {
 
 //TODO: use jPath to simplify the logic
 /**
- * 
- * @param {string[]} stopNodes 
+ * @param {Set} stopNodesExact
+ * @param {Set} stopNodesWildcard
  * @param {string} jPath
- * @param {string} currentTagName 
+ * @param {string} currentTagName
  */
-function isItStopNode(stopNodes, jPath, currentTagName){
-  const allNodesExp = "*." + currentTagName;
-  for (const stopNodePath in stopNodes) {
-    const stopNodeExp = stopNodes[stopNodePath];
-    if( allNodesExp === stopNodeExp || jPath === stopNodeExp  ) return true;
-  }
+function isItStopNode(stopNodesExact, stopNodesWildcard, jPath, currentTagName) {
+  if (stopNodesWildcard && stopNodesWildcard.has(currentTagName)) return true;
+  if (stopNodesExact && stopNodesExact.has(jPath)) return true;
   return false;
 }
 
@@ -4414,24 +7261,24 @@ function isItStopNode(stopNodes, jPath, currentTagName){
  * @param {number} i starting index
  * @returns 
  */
-function tagExpWithClosingIndex(xmlData, i, closingChar = ">"){
+function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
   let attrBoundary;
   let tagExp = "";
   for (let index = i; index < xmlData.length; index++) {
     let ch = xmlData[index];
     if (attrBoundary) {
-        if (ch === attrBoundary) attrBoundary = "";//reset
+      if (ch === attrBoundary) attrBoundary = "";//reset
     } else if (ch === '"' || ch === "'") {
-        attrBoundary = ch;
+      attrBoundary = ch;
     } else if (ch === closingChar[0]) {
-      if(closingChar[1]){
-        if(xmlData[index + 1] === closingChar[1]){
+      if (closingChar[1]) {
+        if (xmlData[index + 1] === closingChar[1]) {
           return {
             data: tagExp,
             index: index
           }
         }
-      }else {
+      } else {
         return {
           data: tagExp,
           index: index
@@ -4444,33 +7291,33 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">"){
   }
 }
 
-function findClosingIndex(xmlData, str, i, errMsg){
+function findClosingIndex(xmlData, str, i, errMsg) {
   const closingIndex = xmlData.indexOf(str, i);
-  if(closingIndex === -1){
+  if (closingIndex === -1) {
     throw new Error(errMsg)
-  }else {
+  } else {
     return closingIndex + str.length - 1;
   }
 }
 
-function readTagExp(xmlData,i, removeNSPrefix, closingChar = ">"){
-  const result = tagExpWithClosingIndex(xmlData, i+1, closingChar);
-  if(!result) return;
+function readTagExp(xmlData, i, removeNSPrefix, closingChar = ">") {
+  const result = tagExpWithClosingIndex(xmlData, i + 1, closingChar);
+  if (!result) return;
   let tagExp = result.data;
   const closeIndex = result.index;
   const separatorIndex = tagExp.search(/\s/);
   let tagName = tagExp;
   let attrExpPresent = true;
-  if(separatorIndex !== -1){//separate tag name and attributes expression
+  if (separatorIndex !== -1) {//separate tag name and attributes expression
     tagName = tagExp.substring(0, separatorIndex);
     tagExp = tagExp.substring(separatorIndex + 1).trimStart();
   }
 
   const rawTagName = tagName;
-  if(removeNSPrefix){
+  if (removeNSPrefix) {
     const colonIndex = tagName.indexOf(":");
-    if(colonIndex !== -1){
-      tagName = tagName.substr(colonIndex+1);
+    if (colonIndex !== -1) {
+      tagName = tagName.substr(colonIndex + 1);
       attrExpPresent = tagName !== result.data.substr(colonIndex + 1);
     }
   }
@@ -4489,47 +7336,47 @@ function readTagExp(xmlData,i, removeNSPrefix, closingChar = ">"){
  * @param {string} tagName 
  * @param {number} i 
  */
-function readStopNodeData(xmlData, tagName, i){
+function readStopNodeData(xmlData, tagName, i) {
   const startIndex = i;
   // Starting at 1 since we already have an open tag
   let openTagCount = 1;
 
   for (; i < xmlData.length; i++) {
-    if( xmlData[i] === "<"){ 
-      if (xmlData[i+1] === "/") {//close tag
-          const closeIndex = findClosingIndex(xmlData, ">", i, `${tagName} is not closed`);
-          let closeTagName = xmlData.substring(i+2,closeIndex).trim();
-          if(closeTagName === tagName){
-            openTagCount--;
-            if (openTagCount === 0) {
-              return {
-                tagContent: xmlData.substring(startIndex, i),
-                i : closeIndex
-              }
+    if (xmlData[i] === "<") {
+      if (xmlData[i + 1] === "/") {//close tag
+        const closeIndex = findClosingIndex(xmlData, ">", i, `${tagName} is not closed`);
+        let closeTagName = xmlData.substring(i + 2, closeIndex).trim();
+        if (closeTagName === tagName) {
+          openTagCount--;
+          if (openTagCount === 0) {
+            return {
+              tagContent: xmlData.substring(startIndex, i),
+              i: closeIndex
             }
-          }
-          i=closeIndex;
-        } else if(xmlData[i+1] === '?') { 
-          const closeIndex = findClosingIndex(xmlData, "?>", i+1, "StopNode is not closed.");
-          i=closeIndex;
-        } else if(xmlData.substr(i + 1, 3) === '!--') { 
-          const closeIndex = findClosingIndex(xmlData, "-->", i+3, "StopNode is not closed.");
-          i=closeIndex;
-        } else if(xmlData.substr(i + 1, 2) === '![') { 
-          const closeIndex = findClosingIndex(xmlData, "]]>", i, "StopNode is not closed.") - 2;
-          i=closeIndex;
-        } else {
-          const tagData = readTagExp(xmlData, i, '>');
-
-          if (tagData) {
-            const openTagName = tagData && tagData.tagName;
-            if (openTagName === tagName && tagData.tagExp[tagData.tagExp.length-1] !== "/") {
-              openTagCount++;
-            }
-            i=tagData.closeIndex;
           }
         }
+        i = closeIndex;
+      } else if (xmlData[i + 1] === '?') {
+        const closeIndex = findClosingIndex(xmlData, "?>", i + 1, "StopNode is not closed.");
+        i = closeIndex;
+      } else if (xmlData.substr(i + 1, 3) === '!--') {
+        const closeIndex = findClosingIndex(xmlData, "-->", i + 3, "StopNode is not closed.");
+        i = closeIndex;
+      } else if (xmlData.substr(i + 1, 2) === '![') {
+        const closeIndex = findClosingIndex(xmlData, "]]>", i, "StopNode is not closed.") - 2;
+        i = closeIndex;
+      } else {
+        const tagData = readTagExp(xmlData, i, '>');
+
+        if (tagData) {
+          const openTagName = tagData && tagData.tagName;
+          if (openTagName === tagName && tagData.tagExp[tagData.tagExp.length - 1] !== "/") {
+            openTagCount++;
+          }
+          i = tagData.closeIndex;
+        }
       }
+    }
   }//end for loop
 }
 
@@ -4537,8 +7384,8 @@ function parseValue(val, shouldParse, options) {
   if (shouldParse && typeof val === 'string') {
     //console.log(options)
     const newval = val.trim();
-    if(newval === 'true' ) return true;
-    else if(newval === 'false' ) return false;
+    if (newval === 'true') return true;
+    else if (newval === 'false') return false;
     else return toNumber(val, options);
   } else {
     if (util.isExist(val)) {
@@ -4549,6 +7396,24 @@ function parseValue(val, shouldParse, options) {
   }
 }
 
+function fromCodePoint(str, base, prefix) {
+  const codePoint = Number.parseInt(str, base);
+
+  if (codePoint >= 0 && codePoint <= 0x10FFFF) {
+    return String.fromCodePoint(codePoint);
+  } else {
+    return prefix + str + ";";
+  }
+}
+
+function sanitizeName(name, options) {
+  if (util.criticalProperties.includes(name)) {
+    throw new Error(`[SECURITY] Invalid name: "${name}" is a reserved JavaScript keyword that could cause prototype pollution`);
+  } else if (util.DANGEROUS_PROPERTY_NAMES.includes(name)) {
+    return options.onDangerousProperty(name);
+  }
+  return name;
+}
 
 var OrderedObjParser_1 = OrderedObjParser$1;
 
@@ -4744,10 +7609,21 @@ function arrToStr(arr, options, jPath, indentation) {
     let xmlStr = "";
     let isPreviousElementTag = false;
 
+
+    if (!Array.isArray(arr)) {
+        // Non-array values (e.g. string tag values) should be treated as text content
+        if (arr !== undefined && arr !== null) {
+            let text = arr.toString();
+            text = replaceEntitiesValue(text, options);
+            return text;
+        }
+        return "";
+    }
+
     for (let i = 0; i < arr.length; i++) {
         const tagObj = arr[i];
         const tagName = propName(tagObj);
-        if(tagName === undefined) continue;
+        if (tagName === undefined) continue;
 
         let newJPath = "";
         if (jPath.length === 0) newJPath = tagName;
@@ -4769,11 +7645,15 @@ function arrToStr(arr, options, jPath, indentation) {
             if (isPreviousElementTag) {
                 xmlStr += indentation;
             }
-            xmlStr += `<![CDATA[${tagObj[tagName][0][options.textNodeName]}]]>`;
+            const cdataVal = String(tagObj[tagName][0][options.textNodeName]).replace(/\]\]>/g, ']]]]><![CDATA[>');
+            xmlStr += `<![CDATA[${cdataVal}]]>`;
             isPreviousElementTag = false;
             continue;
         } else if (tagName === options.commentPropName) {
-            xmlStr += indentation + `<!--${tagObj[tagName][0][options.textNodeName]}-->`;
+            const commentVal = String(tagObj[tagName][0][options.textNodeName])
+                .replace(/--/g, '- -')   // -- is illegal anywhere in comment content
+                .replace(/-$/, '- ');    // trailing - would form --> with the closing delimiter
+            xmlStr += indentation + `<!--${commentVal}-->`;
             isPreviousElementTag = true;
             continue;
         } else if (tagName[0] === "?") {
@@ -4818,7 +7698,7 @@ function propName(obj) {
     const keys = Object.keys(obj);
     for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
-        if(!obj.hasOwnProperty(key)) continue;
+        if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
         if (key !== ":@") return key;
     }
 }
@@ -4827,7 +7707,7 @@ function attr_to_str(attrMap, options) {
     let attrStr = "";
     if (attrMap && !options.ignoreAttributes) {
         for (let attr in attrMap) {
-            if(!attrMap.hasOwnProperty(attr)) continue;
+            if (!Object.prototype.hasOwnProperty.call(attrMap, attr)) continue;
             let attrVal = options.attributeValueProcessor(attr, attrMap[attr]);
             attrVal = replaceEntitiesValue(attrVal, options);
             if (attrVal === true && options.suppressBooleanAttributes) {
@@ -5065,7 +7945,10 @@ Builder.prototype.buildObjectNode = function(val, key, attrStr, level) {
     if ((attrStr || attrStr === '') && val.indexOf('<') === -1) {
       return ( this.indentate(level) + '<' +  key + attrStr + piClosingChar + '>' + val + tagEndExp );
     } else if (this.options.commentPropName !== false && key === this.options.commentPropName && piClosingChar.length === 0) {
-      return this.indentate(level) + `<!--${val}-->` + this.newLine;
+      const safeVal = String(val)
+        .replace(/--/g, '- -')   // -- is illegal anywhere in comment content
+        .replace(/-$/, '- ');    // trailing - would form --> with the closing delimiter
+      return this.indentate(level) + `<!--${safeVal}-->` + this.newLine;
     }else {
       return (
         this.indentate(level) + '<' + key + attrStr + piClosingChar + this.tagEndChar +
@@ -5089,9 +7972,13 @@ Builder.prototype.closeTag = function(key){
 
 Builder.prototype.buildTextValNode = function(val, key, attrStr, level) {
   if (this.options.cdataPropName !== false && key === this.options.cdataPropName) {
-    return this.indentate(level) + `<![CDATA[${val}]]>` +  this.newLine;
+    const safeVal = String(val).replace(/\]\]>/g, ']]]]><![CDATA[>');
+    return this.indentate(level) + `<![CDATA[${safeVal}]]>` +  this.newLine;
   }else if (this.options.commentPropName !== false && key === this.options.commentPropName) {
-    return this.indentate(level) + `<!--${val}-->` +  this.newLine;
+    const safeVal = String(val)
+      .replace(/--/g, '- -')   // -- is illegal anywhere in comment content
+      .replace(/-$/, '- ');    // trailing - would form --> with the closing delimiter
+    return this.indentate(level) + `<!--${safeVal}-->` +  this.newLine;
   }else if(key[0] === "?") {//PI tag
     return  this.indentate(level) + '<' + key + attrStr+ '?' + this.tagEndChar; 
   }else {
@@ -5187,84 +8074,96 @@ isSvg$2.exports.default = isSvg;
 var isSvgExports = isSvg$2.exports;
 var isSvg$1 = /*@__PURE__*/getDefaultExportFromCjs(isSvgExports);
 
-var matchOperatorsRe = /[|\\{}()[\]^$+*?.]/g;
-
-var escapeStringRegexp$2 = function (str) {
-	if (typeof str !== 'string') {
-		throw new TypeError('Expected a string');
-	}
-
-	return str.replace(matchOperatorsRe, '\\$&');
-};
-
-var escapeStringRegexp$1 = escapeStringRegexp$2;
-
-var trimRepeated = function (str, target) {
-	if (typeof str !== 'string' || typeof target !== 'string') {
-		throw new TypeError('Expected a string');
-	}
-
-	return str.replace(new RegExp('(?:' + escapeStringRegexp$1(target) + '){2,}', 'g'), target);
-};
-
-var trimRepeated$1 = /*@__PURE__*/getDefaultExportFromCjs(trimRepeated);
-
-var filenameReservedRegex$1 = {exports: {}};
-
-/* eslint-disable no-control-regex */
-// TODO: remove parens when Node.js 6 is targeted. Node.js 4 barfs at it.
-filenameReservedRegex$1.exports = () => (/[<>:"\/\\|?*\x00-\x1F]/g);
-filenameReservedRegex$1.exports.windowsNames = () => (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i);
-
-var filenameReservedRegexExports = filenameReservedRegex$1.exports;
-var filenameReservedRegex = /*@__PURE__*/getDefaultExportFromCjs(filenameReservedRegexExports);
-
-var escapeStringRegexp = escapeStringRegexp$2;
-
-var stripOuter = function (str, sub) {
-	if (typeof str !== 'string' || typeof sub !== 'string') {
-		throw new TypeError();
-	}
-
-	sub = escapeStringRegexp(sub);
-	return str.replace(new RegExp('^' + sub + '|' + sub + '$', 'g'), '');
-};
-
-var stripOuter$1 = /*@__PURE__*/getDefaultExportFromCjs(stripOuter);
-
-// Doesn't make sense to have longer filenames
-const MAX_FILENAME_LENGTH = 100;
-
-const reControlChars = /[\u0000-\u001F\u0080-\u009F]/g; // eslint-disable-line no-control-regex
-const reRelativePath = /^\.+/;
-const reTrailingPeriods = /\.+$/;
-
-function filenamify(string, options = {}) {
-	if (typeof string !== 'string') {
-		throw new TypeError('Expected a string');
-	}
-
-	const replacement = options.replacement === undefined ? '!' : options.replacement;
-
-	if (filenameReservedRegex().test(replacement) && reControlChars.test(replacement)) {
-		throw new Error('Replacement string cannot contain reserved filename characters');
-	}
-
-	string = string.replace(filenameReservedRegex(), replacement);
-	string = string.replace(reControlChars, replacement);
-	string = string.replace(reRelativePath, replacement);
-	string = string.replace(reTrailingPeriods, '');
-
-	if (replacement.length > 0) {
-		string = trimRepeated$1(string, replacement);
-		string = string.length > 1 ? stripOuter$1(string, replacement) : string;
-	}
-
-	string = filenameReservedRegex.windowsNames().test(string) ? string + replacement : string;
-	string = string.slice(0, typeof options.maxLength === 'number' ? options.maxLength : MAX_FILENAME_LENGTH);
-
-	return string;
+const APP_TITLE = "Local Images Plus  0.20.6";
+//Option to enable debugging
+let VERBOSE = false;
+function setDebug(value = false) {
+    VERBOSE = value;
 }
+const SUPPORTED_OS = { "win": "win32", "unix": "linux,darwin,freebsd,openbsd" };
+const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_10_3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.82  Safari/537.36';
+const MD_CORE_SEARCH_PATTERN = [
+    //linked image: [![alt](thumb "title")](full_url) — must match BEFORE regular images
+    /\[!\[(?<anchor>[^\]]*)\]\((?<innerLink>[^\s\)]+)(?:\s+"[^"]*")?\)\]\((?<link>[^\s\)]+)\)/gm,
+    //file link
+    /!\[(?<anchor>(.{0}|(?!^file:\/)+?))\]\((?<link>((file:\/)[^!]+?(\.{1}.{3,4}\) {0,1}|\)$|\)\n|\)])))/gm,
+    //hypertext link
+    //!\[(?<anchor>([^\]]*))\]\((?<link>((http(s){0,1}).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[)))/gm,
+    /!\[(?<anchor>([^\]]*))\]\((?<link>((http(s){0,1}:).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[|\/[^(]+?\))))/gm,
+    //Base64 encoded data
+    /!\[[^\[](?<anchor>(.{0}|[^\[]+?))\]\((?<link>((data:.+?base64\,).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[)))/gm,
+    /!\[(?<anchor>(.{0}|[^\[]+?))\]\((?<link>((http(s){0,1}|(data:.+?base64\,)).+?\)))/gm,
+];
+//wikilink embed with remote url: ![[https://host/path.png]] or ![[https://host/path.png|300]]
+const WIKILINK_SEARCH_PATTERN = /!\[\[(?<anchor>(?<link>https?:\/\/[^\]\|]+)(?:\|[^\]\|]*)?)\]\]/gm;
+//wikilink embed with local files: ![[filename.png]] or ![[path/filename.png|300]]
+const WIKILINK_LOCAL_SEARCH_PATTERN = /!\[\[(?<anchor>(?<link>(?!https?:\/\/)[^\]\|]+?)(?:\|[^\]\|]*)?)\]\]/gm;
+const SOURCE_KEY_EXCLUSION = "(?!(?:[sS][oO][uU][rR][cC][eE])[ \\t]*:)";
+//frontmatter value that is an embed: cover: ![[https://...]] or cover: "![[https://...]]"
+const FM_EMBED_SEARCH_PATTERN = new RegExp("^(?<keypart>[ \\t]*" + SOURCE_KEY_EXCLUSION + "[^\\s:#'\"][^:\\r\\n]*?[ \\t]*:[ \\t]*)" +
+    "(?<q1>['\"]?)!\\[\\[(?<anchor>(?<link>https?:\\/\\/[^\\]\\|]+)(?:\\|[^\\]\\|]*)?)\\]\\](?<q2>['\"]?)", "gm");
+//frontmatter value that is a bare url with a media extension: hero: "https://host/img.jpg"
+const FM_BARE_URL_SEARCH_PATTERN = new RegExp("^(?<keypart>[ \\t]*" + SOURCE_KEY_EXCLUSION + "[^\\s:#'\"][^:\\r\\n]*?[ \\t]*:[ \\t]*)" +
+    "(?<anchor>)(?<q1>['\"]?)" +
+    "(?<link>https?:\\/\\/[^\\s'\"]+\\.(?:png|jpe?g|gif|webp|svg|avif|bmp|tiff?|ico|pdf|epub|mp3|mp4|m4a|ogg|wav|webm|mov|docx?|xlsx?|pptx?|zip)(?:[?#][^\\s'\"]*)?)" +
+    "(?<q2>['\"]?)", "gm");
+//frontmatter list item that is a bare url: "  - https://host/img.jpg"
+const FM_LIST_URL_SEARCH_PATTERN = new RegExp("^(?<keypart>[ \\t]*-[ \\t]+)" +
+    "(?<anchor>)(?<q1>['\"]?)" +
+    "(?<link>https?:\\/\\/[^\\s'\"]+\\.(?:png|jpe?g|gif|webp|svg|avif|bmp|tiff?|ico|pdf|epub|mp3|mp4|m4a|ogg|wav|webm|mov|docx?|xlsx?|pptx?|zip)(?:[?#][^\\s'\"]*)?)" +
+    "(?<q2>['\"]?)", "gm");
+const CANVAS_BARE_URL_PATTERN = /"(?<link>https?:\/\/[^\s"'{}\[\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|tiff?|ico|pdf|epub|mp3|mp4|m4a|ogg|wav|webm|mov|docx?|xlsx?|pptx?|zip)(?:[?#][^\s"'{}\[\]]*)?)"/gm;
+const MD_SEARCH_PATTERN = [...MD_CORE_SEARCH_PATTERN, WIKILINK_SEARCH_PATTERN, WIKILINK_LOCAL_SEARCH_PATTERN];
+//patterns for the frontmatter part of a note (local links stay untouched)
+const FRONTMATTER_DOWNLOAD_PATTERN = [FM_EMBED_SEARCH_PATTERN, FM_BARE_URL_SEARCH_PATTERN, FM_LIST_URL_SEARCH_PATTERN, ...MD_CORE_SEARCH_PATTERN];
+const FRONTMATTER_SEARCH_PATTERN = [
+    /\[{2}(?<urllink>((http(s){0,1}).+?(\) |\..{3,4}\]{2}|\]{2}|\]{2}$|\]{2}\n)))/g,
+    /\[{2}(?<loclink>(.+?(\) |\..{3,4}\]{2}|\]{2}|\]{2}$|\]{2}\n)))/g,
+];
+const MD_LINK = /\http(s){0,1}.+?( {1}|\)\n)/g;
+const URL_PATTERN = /^(https?:\/\/)?[^\/]+/g;
+const ATT_SIZE_ACHOR = /(^(?<attdesc>.{1,})\|(?<attsize>[0-9]{2,4})$)|(?<attsize2>^[0-9]{2,4}$)/gm;
+const TIME_DIFF = 500;
+// Looks like timeouts in Obsidian API are set in milliseconds
+const NOTICE_TIMEOUT = 5 * 1000;
+const TIMEOUT_LIKE_INFINITY = 24 * 60 * 60 * 1000;
+const DEFAULT_SETTINGS = {
+    processCreated: true,
+    ignoredExt: "cnt|php|htm|html",
+    processAll: true,
+    processFrontmatter: true,
+    useCaptions: true,
+    pathInTags: "fullDirPath",
+    downUnknown: false,
+    saveAttE: "obsFolder",
+    realTimeUpdate: true,
+    filesizeLimit: 0,
+    tryCount: 2,
+    realTimeUpdateInterval: 5,
+    showNotifications: true,
+    contextMenuDownload: true,
+    includeps: "md|canvas",
+    includepattern: "(?<md>.*\\.md)|(?<canvas>.*\\.canvas)",
+    mediaRootDir: "_resources/${notename}",
+    disAddCom: false,
+    FileNameTemplate: "${md5}_MD5",
+    removeMediaFolder: true,
+    removeOrphansCompl: false,
+    PngToJpeg: false,
+    PngToJpegLocal: true,
+    JpegQuality: 80,
+    DoNotCreateObsFolder: false,
+    DateFormat: "YYYY MM DD",
+    ImgCompressionType: "image/jpeg",
+    ExcludedFoldersList: "",
+    ExcludedFoldersListRegexp: "",
+    useMarkdownLinkFormat: false,
+    processCanvas: true,
+    UrlExcludeRegexps: "",
+    plainFmPaths: false,
+    saveSourceUrl: "none",
+    convertHtmlToMd: false
+};
 
 var md5$1 = {exports: {}};
 
@@ -5274,14 +8173,15 @@ function commonjsRequire(path) {
 
 var core = {exports: {}};
 
-var _nodeResolve_empty = {};
+var _nodeStub_crypto = {}; const promises = {};
 
-var _nodeResolve_empty$1 = /*#__PURE__*/Object.freeze({
+var _nodeStub_crypto$1 = /*#__PURE__*/Object.freeze({
     __proto__: null,
-    'default': _nodeResolve_empty
+    'default': _nodeStub_crypto,
+    promises: promises
 });
 
-var require$$0 = /*@__PURE__*/getAugmentedNamespace(_nodeResolve_empty$1);
+var require$$0 = /*@__PURE__*/getAugmentedNamespace(_nodeStub_crypto$1);
 
 core.exports;
 
@@ -6362,62 +9262,107 @@ md5$1.exports;
 var md5Exports = md5$1.exports;
 var md5 = /*@__PURE__*/getDefaultExportFromCjs(md5Exports);
 
-const APP_TITLE = "Local Images Plus  0.16.4";
-//Option to enable debugging
-let VERBOSE = false;
-function setDebug(value = false) {
-    VERBOSE = value;
+/*
+ * Pure binary utilities — no Obsidian/Node imports except crypto-js.
+ * Extracted for testability. Re-exported from utils.ts.
+ */
+const SAMPLE_CHUNK$1 = 15000;
+//extract head / middle / tail samples from an in-memory buffer
+function extractSamples$1(data, chunk = SAMPLE_CHUNK$1) {
+    const mid = Math.round(data.byteLength / 2);
+    return [
+        data.slice(0, chunk),
+        data.slice(mid, mid + chunk),
+        data.slice(Math.max(0, data.byteLength - chunk)),
+    ];
 }
-const SUPPORTED_OS = { "win": "win32", "unix": "linux,darwin,freebsd,openbsd" };
-const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_10_3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.82  Safari/537.36';
-const MD_SEARCH_PATTERN = [
-    //file link
-    /\!\[(?<anchor>(.{0}|(?!^file\:\/)+?))\]\((?<link>((file\:\/)[^\!]+?(\.{1}.{3,4}\) {0,1}|\)$|\)\n|\)])))/gm,
-    //hypertext link
-    ///\!\[(?<anchor>(.{0}|[^\[]+?))\]\((?<link>((http(s){0,1}).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[)))/gm,
-    /\!\[(?<anchor>([^\]]*))\]\((?<link>((http(s){0,1}).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[)))/gm,
-    //Base64 encoded data
-    /\!\[[^\[](?<anchor>(.{0}|[^\[]+?))\]\((?<link>((data\:.+?base64\,).+?(\) |\..{3,4}\)|\)$|\)\n|\)\]|\)\[)))/gm,
-    /\!\[(?<anchor>(.{0}|[^\[]+?))\]\((?<link>((http(s){0,1}|(data\:.+?base64\,)).+?\)))/gm
-];
-const MD_LINK = /\http(s){0,1}.+?( {1}|\)\n)/g;
-const ATT_SIZE_ACHOR = /(^(?<attdesc>.{1,})\|(?<attsize>[0-9]{2,4})$)|(?<attsize2>^[0-9]{2,4}$)/gm;
-// Looks like timeouts in Obsidian API are set in milliseconds
-const NOTICE_TIMEOUT = 5 * 1000;
-const TIMEOUT_LIKE_INFINITY = 24 * 60 * 60 * 1000;
-const FORBIDDEN_SYMBOLS_FILENAME_PATTERN = /\s+/g;
-const DEFAULT_SETTINGS = {
-    processCreated: true,
-    ignoredExt: "cnt|php|htm|html",
-    processAll: true,
-    useCaptions: true,
-    pathInTags: "fullDirPath",
-    downUnknown: false,
-    saveAttE: "obsFolder",
-    realTimeUpdate: true,
-    filesizeLimit: 0,
-    tryCount: 2,
-    realTimeUpdateInterval: 5,
-    addNameOfFile: true,
-    showNotifications: true,
-    includeps: "md|canvas",
-    includepattern: "(?<md>.*\\.md)|(?<canvas>.*\\.canvas)",
-    mediaRootDir: "_resources/${notename}",
-    disAddCom: false,
-    useMD5ForNewAtt: true,
-    removeMediaFolder: true,
-    removeOrphansCompl: false,
-    PngToJpeg: false,
-    PngToJpegLocal: true,
-    JpegQuality: 80,
-    DoNotCreateObsFolder: false,
-    DateFormat: "YYYY MM DD",
-    ImgCompressionType: "image/jpeg",
-    ExcludedFoldersList: "",
-    ExcludedFoldersListRegexp: ""
-};
+//decode a data-url or bare base64 string to ArrayBuffer (no Node Buffer)
+function base64ToBuff(data) {
+    try {
+        const base64 = data.includes("base64,")
+            ? data.split("base64,")[1]
+            : data;
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes.buffer;
+    }
+    catch (e) {
+        return null;
+    }
+}
+//hash an array of byte samples into an md5 signature string
+function md5Sig(samples) {
+    try {
+        const dec = new TextDecoder("utf-8");
+        const signature = md5(samples.map((x) => dec.decode(x)).join()).toString();
+        return signature;
+    }
+    catch (e) {
+        return null;
+    }
+}
 
-const fs2 = require('fs').promises;
+/*
+ * Pure tag-building logic for image replacement.
+ * Extracted from utils.ts so it can be tested without Obsidian API mocks.
+ * No imports — zero runtime dependencies.
+ */
+function buildImageTag(o) {
+    let caption = o.caption;
+    let imageTag = "";
+    const isFmValue = o.keypart !== undefined && o.keypart !== "";
+    //caption mode: use source URL as caption instead of alt text
+    if (o.saveSourceUrl === "caption" && o.sourceUrl) {
+        caption = o.sourceUrl;
+    }
+    if (isFmValue && o.plainFmPaths) {
+        //plain path for Bases: no embed brackets, no caption/size
+        imageTag = o.pathWiki;
+    }
+    else if (!o.useMd) {
+        // image size has higher priority, otherwise the caption is kept
+        if (!o.useCaptions) {
+            caption = "";
+        }
+        else if (o.attSize.length) {
+            caption = "|" + o.attSize;
+        }
+        else {
+            caption = caption.length ? "|" + caption : "";
+        }
+        imageTag = `![[${o.pathWiki}${caption}]]`;
+    }
+    else {
+        caption = !o.useCaptions || !caption.length ? "" : " " + caption;
+        const mdLink = o.useMarkdownLinkFormat ? `<${o.pathMdAngle}>` : o.pathMd;
+        imageTag = `![${o.anchor}](${mdLink}${caption})`;
+    }
+    const bareImageTag = imageTag;
+    //frontmatter values must stay a valid yaml scalar: restore the key and the quotes
+    if (isFmValue) {
+        const quote = o.q1 || o.q2 || `"`;
+        imageTag = o.keypart + quote + imageTag + quote;
+    }
+    //append source URL below the tag if configured
+    //skip for frontmatter values: a newline inside YAML breaks parsing
+    if (!isFmValue && o.saveSourceUrl && o.saveSourceUrl !== "none" && o.sourceUrl) {
+        if (o.saveSourceUrl === "link") {
+            imageTag += `\n[Source](${o.sourceUrl})`;
+        }
+        else if (o.saveSourceUrl === "text") {
+            imageTag += `\n${o.sourceUrl}`;
+        }
+        //"caption" mode replaces caption inside the tag — handled above
+    }
+    return { imageTag, bareImageTag };
+}
+
+const path$2 = nodePath$1;
+const fs = nodeFs;
+const fs2 = nodeFs === null || nodeFs === void 0 ? void 0 : nodeFs.promises;
 //import { TIMEOUT } from "dns";
 //import fs from "fs";
 /*
@@ -6425,11 +9370,9 @@ https://stackoverflow.com/a/48032528/1020973
 It will be better to do it type-correct.
 */
 function showBalloon(str, show = true, timeout = NOTICE_TIMEOUT) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (show) {
-            new obsidian.Notice(APP_TITLE + "\r\n" + str, timeout);
-        }
-    });
+    if (show) {
+        new obsidian.Notice(APP_TITLE + "\r\n" + str, timeout);
+    }
 }
 function displayError(error, file) {
     if (file) {
@@ -6441,34 +9384,86 @@ function displayError(error, file) {
     logError(`LocalImagesPlus: error: ${error}`, false);
 }
 function logError(str, isObj = false) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (VERBOSE) {
-            console.log(APP_TITLE + ":  ");
-            if (isObj) {
-                console.table(str);
-            }
-            else {
-                console.log(str);
-            }
+    if (VERBOSE) {
+        console.log(APP_TITLE + ":  ");
+        if (isObj) {
+            console.table(str);
         }
-    });
+        else {
+            console.log(str);
+        }
+    }
 }
-function md5Sig(contentData = undefined) {
-    try {
-        var dec = new TextDecoder("utf-8");
-        const arrMid = Math.round(contentData.byteLength / 2);
-        const chunk = 15000;
-        const signature = md5([
-            contentData.slice(0, chunk),
-            contentData.slice(arrMid, arrMid + chunk),
-            contentData.slice(-chunk)
-        ].map(x => dec.decode(x)).join()).toString();
-        return signature + "_MD5";
+function MarkdownLinkParser(match) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    let link, anchor, replp, caption = "", AttSize = "";
+    const keypart = (_a = match.groups) === null || _a === void 0 ? void 0 : _a.keypart;
+    const q1 = (_b = match.groups) === null || _b === void 0 ? void 0 : _b.q1;
+    const q2 = (_c = match.groups) === null || _c === void 0 ? void 0 : _c.q2;
+    const isWikiEmbed = match[0].includes("![[");
+    logError("Match: " + match);
+    anchor = CtagsBrcks((_e = (_d = match.groups) === null || _d === void 0 ? void 0 : _d.anchor) !== null && _e !== void 0 ? _e : "");
+    for (const attmatch of anchor.matchAll(ATT_SIZE_ACHOR)) {
+        AttSize =
+            attmatch.groups.attsize !== undefined
+                ? CtagsBrcks(attmatch.groups.attsize)
+                : attmatch.groups.attsize2 !== undefined
+                    ? CtagsBrcks(attmatch.groups.attsize2)
+                    : "";
     }
-    catch (e) {
-        logError("Cannot generate md5: " + e, false);
-        return null;
+    //a wikilink embed carries no alt text: the anchor must stay empty in markdown output mode
+    if (isWikiEmbed) {
+        anchor = "";
     }
+    link = CtagsBrcks((_g = (_f = match.groups.link.match(MD_LINK)) === null || _f === void 0 ? void 0 : _f[0]) !== null && _g !== void 0 ? _g : match.groups.link);
+    const protocol = link.slice(0, 5);
+    caption = CtagsBrcks(MD_LINK.test(match.groups.link)
+        ? (_h = match.groups.link.split(link)[1]) !== null && _h !== void 0 ? _h : ""
+        : "");
+    //keep the exact match text for frontmatter keys and wiki brackets: replaceAll searches for it literally
+    //linked images [![alt](thumb)](full) also need the exact match — trimAny would strip the outer [
+    const isLinkedImage = match[0].startsWith("[![");
+    replp =
+        keypart !== undefined || isWikiEmbed || isLinkedImage
+            ? match[0]
+            : trimAny(match[0], ["[", "(", "]"]);
+    //for linked images [![alt](img)](page) download from innerLink (the image),
+    //not from the outer link (which may be an HTML page like GitHub blob)
+    const outerLink = link;
+    if (isLinkedImage && ((_j = match.groups) === null || _j === void 0 ? void 0 : _j.innerLink)) {
+        link = CtagsBrcks(match.groups.innerLink);
+    }
+    if (protocol == "file:") {
+        SUPPORTED_OS.win.includes(process.platform)
+            ? link.replace("file:///", "")
+            : SUPPORTED_OS.unix.includes(process.platform)
+                ? link.replace("file://", "")
+                : link.replace("file://", "");
+        const parsedPath = path$2.parse(link);
+        link = parsedPath.dir + "/" + parsedPath.name + trimTags(parsedPath.ext);
+    }
+    logError({
+        replp: replp,
+        anchor: anchor,
+        link: link,
+        protocol: protocol,
+        caption: caption,
+        AttSize: AttSize,
+        keypart: keypart,
+    }, true);
+    return {
+        replp: replp,
+        anchor: anchor,
+        link: link,
+        innerLink: (_l = (_k = match.groups) === null || _k === void 0 ? void 0 : _k.innerLink) !== null && _l !== void 0 ? _l : link,
+        outerLink: isLinkedImage ? outerLink : link,
+        protocol: protocol,
+        caption: caption,
+        AttSize: AttSize,
+        keypart: keypart,
+        q1: q1,
+        q2: q2,
+    };
 }
 function replaceAsync(str, regex, asyncFn) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -6476,61 +9471,50 @@ function replaceAsync(str, regex, asyncFn) {
         logError(regex, true);
         let errorflag = false;
         const promises = [];
-        let dictPatt = [];
-        let link;
-        let anchor;
-        let replp;
-        let caption = "";
+        const promiseReplps = [];
         let filesArr = [];
-        let AttSize = "";
-        regex.forEach((element) => {
-            var _a;
-            logError("cur regex:  " + element);
-            const matches = str.matchAll(element);
+        const seen = new Set();
+        regex.forEach((regex_pattern) => {
+            //a shared /g regex keeps lastIndex from an earlier .test() call
+            regex_pattern.lastIndex = 0;
+            const matches = str.matchAll(regex_pattern);
             for (const match of matches) {
-                logError("match: " + match);
-                anchor = trimAny(match.groups.anchor, [")", "(", "]", "[", " "]);
-                const AttSizeMatch = anchor.matchAll(ATT_SIZE_ACHOR);
-                for (const match of AttSizeMatch) {
-                    AttSize = (match.groups.attsize !== undefined) ? trimAny(match.groups.attsize, [")", "(", "]", "[", " "]) :
-                        (match.groups.attsize2 !== undefined) ? trimAny(match.groups.attsize2, [")", "(", "]", "[", " "]) :
-                            "";
+                const ReplaceObj = MarkdownLinkParser(match);
+                logError(ReplaceObj);
+                //the same match text can be produced by several patterns: download it only once
+                if (seen.has(ReplaceObj.replp)) {
+                    continue;
                 }
-                link = ((_a = match.groups.link.match(MD_LINK)) !== null && _a !== void 0 ? _a : [match.groups.link])[0];
-                caption = trimAny((match.groups.link.match(MD_LINK) !== null ?
-                    (match.groups.link.split(link).length > 1 ?
-                        match.groups.link.split(link)[1] : "") :
-                    ""), [")", "]", "(", "[", " "]);
-                link = trimAny(link, [")", "(", "]", "[", " "]);
-                replp = trimAny(match[0], ["[", "(", "]"]);
-                logError("repl: " + replp +
-                    "\r\nahc: " + anchor +
-                    "\r\nlink: " + link +
-                    "\r\ncaption: " + caption +
-                    "\r\nAttSize: " + AttSize);
-                dictPatt[replp] = [anchor, link, caption, AttSize];
+                seen.add(ReplaceObj.replp);
+                const promise = asyncFn(ReplaceObj);
+                logError(promise, true);
+                promises.push(promise);
+                promiseReplps.push(ReplaceObj.replp);
             }
         });
-        for (var key in dictPatt) {
-            const promise = asyncFn(key, dictPatt[key][0], dictPatt[key][1], dictPatt[key][2], dictPatt[key][3]);
-            logError(promise, true);
-            promises.push(promise);
-        }
         const data = yield Promise.all(promises);
         logError("Promises: ");
         logError(data, true);
-        //  return str.replace((reg: RegExp, str: String) => { 
-        data.forEach((element) => {
-            if (element !== null) {
-                logError("el: " + element[0] + "  el2: " + element[1] + element[2]);
-                str = str.replaceAll(element[0], element[1] + element[2]);
-                filesArr.push(element[1]);
+        const replaced = new Set();
+        const errors = [];
+        data.forEach((element, idx) => {
+            var _a;
+            if (Array.isArray(element)) {
+                if (replaced.has(element[0])) {
+                    return;
+                }
+                replaced.add(element[0]);
+                logError("Replacing " + element[0] + " to " + element[1]);
+                str = str.replaceAll(element[0], element[1]);
+                //the bare tag is what the metadata cache reports as an embed (no frontmatter key)
+                filesArr.push(element[2] !== undefined && element[2] !== "" ? element[2] : element[1]);
             }
-            else {
+            else if (element === null) {
                 errorflag = true;
+                errors.push((_a = promiseReplps[idx]) !== null && _a !== void 0 ? _a : "unknown");
             }
         });
-        return [str, errorflag, filesArr];
+        return [str, errorflag, filesArr, errors];
         //  return str.replace( () => data.shift());
     });
 }
@@ -6543,34 +9527,82 @@ function isUrl(link) {
         return false;
     }
 }
-function base64ToBuff(data) {
+//safe wrapper for vault.getConfig (internal API, may not exist on mobile)
+function safeGetConfig(vault, key, defaultValue) {
+    var _a;
+    try {
+        const val = (_a = vault === null || vault === void 0 ? void 0 : vault.getConfig) === null || _a === void 0 ? void 0 : _a.call(vault, key);
+        return val !== undefined ? val : defaultValue;
+    }
+    catch (e) {
+        return defaultValue;
+    }
+}
+const HTML_TAG_PATTERN = /<[a-z][\s\S]*>/i;
+const SVG_BLOCK_PATTERN = /<svg[\s\S]*?<\/svg>/gi;
+//convert only lines containing HTML tags; SVG blocks and pure markdown are untouched
+function convertHtmlLines(text) {
+    return text
+        .split("\n")
+        .map((line) => {
+        if (HTML_TAG_PATTERN.test(line) && !line.includes("<svg") && !line.includes("</svg>")) {
+            return obsidian.htmlToMarkdown(line);
+        }
+        return line;
+    })
+        .join("\n");
+}
+//extract inline SVG blocks from text, replace each with a placeholder
+function extractSvgBlocks(text) {
+    const svgs = [];
+    const result = text.replace(SVG_BLOCK_PATTERN, (match) => {
+        const index = svgs.length;
+        svgs.push(match);
+        return `\x00SVG_PLACEHOLDER_${index}\x00`;
+    });
+    return { text: result, svgs };
+}
+function readFromDiskB(file, count, offset = 0) {
     return __awaiter(this, void 0, void 0, function* () {
-        logError("base64ToBuff: \r\n", false);
         try {
-            const BufferData = Buffer.from(data.split("base64,")[1], 'base64');
-            logError(BufferData);
-            return BufferData;
+            const size = fs.statSync(file).size;
+            const length = Math.min(count !== null && count !== void 0 ? count : size, Math.max(0, size - offset));
+            if (length <= 0)
+                return new ArrayBuffer(0);
+            const buffer = Buffer.alloc(length);
+            const fd = fs.openSync(file, "r");
+            try {
+                fs.readSync(fd, buffer, 0, length, offset);
+            }
+            finally {
+                fs.closeSync(fd);
+            }
+            return bufferToArrayBuffer(buffer);
         }
         catch (e) {
-            logError("Cannot read base64: " + e, false);
+            logError("Cannot read the file: " + String(e), false);
             return null;
         }
     });
 }
-function readFromDiskB(file, count = undefined) {
+const SAMPLE_CHUNK = 15000;
+//read head / middle / tail samples from a file without loading it fully
+function readSamples(adapter, filePath, chunk = SAMPLE_CHUNK) {
     return __awaiter(this, void 0, void 0, function* () {
-        try {
-            const buffer = Buffer.alloc(count);
-            const fd = fs__default["default"].openSync(file, "r+");
-            fs__default["default"].readSync(fd, buffer, 0, buffer.length, 0);
-            logError(buffer);
-            fs__default["default"].closeSync(fd);
-            return buffer;
+        if (obsidian.Platform.isMobile) {
+            // mobile: adapter reads the whole file, extractSamples slices it
+            const data = yield adapter.readBinary(filePath);
+            return extractSamples(data, chunk);
         }
-        catch (e) {
-            logError("Cannot read the file: " + e, false);
-            return null;
-        }
+        // desktop: read 3 chunks directly from disk (45 KB I/O)
+        const absPath = pathJoin([adapter.basePath, filePath]);
+        const size = fs.statSync(absPath).size;
+        const mid = Math.round(size / 2);
+        return Promise.all([
+            readFromDiskB(absPath, chunk, 0),
+            readFromDiskB(absPath, chunk, mid),
+            readFromDiskB(absPath, chunk, Math.max(0, size - chunk)),
+        ]);
     });
 }
 function readFromDisk(file) {
@@ -6578,36 +9610,48 @@ function readFromDisk(file) {
         logError("readFromDisk: " + file, false);
         try {
             const data = yield fs2.readFile(file, null);
-            return Buffer.from(data);
+            return bufferToArrayBuffer(Buffer.from(data));
         }
         catch (e) {
-            logError("Cannot read the file: " + e, false);
+            logError("Cannot read the file: " + String(e), false);
             return null;
         }
     });
 }
-function downloadImage(url) {
+function downloadImage(url, referer = "") {
     return __awaiter(this, void 0, void 0, function* () {
-        logError("Downloading: " + url, false);
+        logError("Downloading: " + url + " referer: " + referer, false);
         const headers = {
-            'method': 'GET',
-            'User-Agent': USER_AGENT
+            method: "GET",
+            "User-Agent": USER_AGENT,
+            Referer: referer,
         };
         try {
             const res = yield obsidian.requestUrl({ url: url, headers });
             logError(res, true);
+            //requestUrl may resolve instead of throwing on 4xx/5xx: never treat an error page as an image
+            if (!(res.status >= 200 && res.status < 300)) {
+                logError("HTTP status " + res.status + " for " + url, false);
+                return null;
+            }
+            if (res.arrayBuffer == null || res.arrayBuffer.byteLength == 0) {
+                return null;
+            }
             return res.arrayBuffer;
         }
         catch (e) {
-            logError("Cannot download the file: " + e, false);
+            logError("Cannot download the file: " + String(e), false);
             return null;
         }
     });
 }
+function bufferToArrayBuffer(data) {
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+}
 function getFileExt(content, link) {
     var _a;
     return __awaiter(this, void 0, void 0, function* () {
-        const fileExtByLink = path__default["default"].extname(link).replace("\.", "");
+        const fileExtByLink = path$2.extname(link).replace(".", "");
         const fileExtByBuffer = (_a = (yield fileType_1.fromBuffer(content))) === null || _a === void 0 ? void 0 : _a.ext;
         // if XML, probably it is SVG
         if (fileExtByBuffer == "xml" || !fileExtByBuffer) {
@@ -6616,11 +9660,16 @@ function getFileExt(content, link) {
                 return "svg";
         }
         logError("fileExtByBuffer" + fileExtByBuffer);
-        if (fileExtByBuffer != undefined && fileExtByBuffer && fileExtByBuffer.length <= 5 && (fileExtByBuffer === null || fileExtByBuffer === void 0 ? void 0 : fileExtByBuffer.length) > 0) {
+        if (fileExtByBuffer != undefined &&
+            fileExtByBuffer &&
+            fileExtByBuffer.length <= 5 &&
+            (fileExtByBuffer === null || fileExtByBuffer === void 0 ? void 0 : fileExtByBuffer.length) > 0) {
             return fileExtByBuffer;
         }
         logError("fileExtByLink  " + fileExtByLink);
-        if (fileExtByLink != undefined && fileExtByLink.length <= 5 && (fileExtByLink === null || fileExtByLink === void 0 ? void 0 : fileExtByLink.length) > 0) {
+        if (fileExtByLink != undefined &&
+            fileExtByLink.length <= 5 &&
+            (fileExtByLink === null || fileExtByLink === void 0 ? void 0 : fileExtByLink.length) > 0) {
             return fileExtByLink;
         }
         return "unknown";
@@ -6628,23 +9677,200 @@ function getFileExt(content, link) {
 }
 //https://stackoverflow.com/questions/26156292/trim-specific-character-from-a-string
 function trimAny(str, chars) {
-    var start = 0, end = str.length;
+    let start = 0, end = str.length;
     while (start < end && chars.indexOf(str[start]) >= 0)
         ++start;
     while (end > start && chars.indexOf(str[end - 1]) >= 0)
         --end;
-    return (start > 0 || end < str.length) ? str.substring(start, end) : str;
+    return start > 0 || end < str.length ? str.substring(start, end) : str;
 }
-function cFileName(name) {
-    const cleanedName = name.replace(/(\)|\(|\"|\'|\#|\]|\[|\:|\>|\<|\*|\|)/g, " ");
+function CtagsBrcks(str) {
+    return trimAny(str, [")", "(", "]", "[", " "]);
+}
+function CtagsWhS(str) {
+    return trimAny(str, [" "]);
+}
+function cFileName(name, sep = " ") {
+    const cleanedName = name.replace(/(\)|\(|\"|\'|\#|\]|\[|:|\>|\<|\*|\|)/g, sep);
     return cleanedName;
 }
-function cleanFileName(name) {
-    const cleanedName = filenamify(name).replace(FORBIDDEN_SYMBOLS_FILENAME_PATTERN, "_");
-    return cleanedName;
+const NAME_TEMPLATE_PATTERN = /\$\{(\w+)(?::(\d+))?\}/g;
+//kind: "file" - result is a sanitized file name base (no extension), "path" - result is a folder path (kept as is)
+function renderNameTemplate(template, ctx, kind = "file") {
+    let rendered = (template || "").replace(NAME_TEMPLATE_PATTERN, (match, name, lenStr) => {
+        const value = ctx[name];
+        if (value === undefined || value === null) {
+            return match;
+        }
+        if (lenStr !== undefined) {
+            const len = parseInt(lenStr, 10);
+            return len > 0 ? value.slice(0, len) : value;
+        }
+        return value;
+    });
+    if (kind !== "file") {
+        return rendered;
+    }
+    rendered = cFileName(rendered.replace(/[/\\?]+/g, " "));
+    rendered = rendered.replace(/\s+/g, " ").trim();
+    if (rendered.length > 200) {
+        rendered = rendered.slice(0, 200).replace(/[.\s]+$/, "");
+    }
+    rendered = rendered.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+    if (!rendered) {
+        rendered = ctx.md5 || "";
+    }
+    if (!rendered) {
+        rendered = "image";
+    }
+    return rendered;
+}
+const COMPARE_CHUNK_SIZE = 1024 * 1024; // 1 MiB
+const MAX_MOBILE_COMPARE_SIZE = 100 * 1024 * 1024; // 100 MiB
+//picks a file name: base + ext, appending " (N)" on collision.
+//if the candidate exists and holds the same content, it is reused: needWrite = false
+//comparison is done in chunks to avoid loading large files into memory entirely.
+function resolveUniqueName(adapter, dir, baseName, fileExt, contentHash, source) {
+    return __awaiter(this, void 0, void 0, function* () {
+        let ext = fileExt ? (fileExt.startsWith(".") ? fileExt : "." + fileExt) : "";
+        if (ext && baseName.toLowerCase().endsWith(ext.toLowerCase())) {
+            ext = "";
+        }
+        // determine source size (stat for file sources, byteLength for data sources)
+        let sourceSize;
+        if (source.kind === "data") {
+            sourceSize = source.data.byteLength;
+        }
+        for (let counter = 0; counter < 10000; counter++) {
+            const suffix = counter ? ` (${counter})` : "";
+            const candidate = pathJoin([dir, baseName + suffix + ext]);
+            if (!(yield adapter.exists(candidate, false))) {
+                return { fileName: candidate, needWrite: true };
+            }
+            try {
+                // cheap check: compare file sizes first (no content read)
+                const candidateStat = yield adapter.stat(candidate);
+                if (!candidateStat) {
+                    continue;
+                }
+                if (sourceSize === undefined && source.kind === "file") {
+                    const sourceStat = yield adapter.stat(source.path);
+                    if (!sourceStat) {
+                        continue;
+                    }
+                    sourceSize = sourceStat.size;
+                }
+                if (candidateStat.size !== sourceSize) {
+                    continue;
+                }
+                // sizes match: compare bytes (mobile: full read, desktop: chunked)
+                //mobile guard: skip byte comparison for very large files to avoid OOM
+                if (obsidian.Platform.isMobile && candidateStat.size > MAX_MOBILE_COMPARE_SIZE) {
+                    return { fileName: candidate, needWrite: false };
+                }
+                const equal = source.kind === "data"
+                    ? yield compareDataToFile(adapter, candidate, source.data)
+                    : yield compareFiles(adapter, source.path, candidate);
+                if (equal) {
+                    return { fileName: candidate, needWrite: false };
+                }
+            }
+            catch (e) {
+                logError("Cannot compare with existing file: " + String(e), false);
+            }
+        }
+        throw new Error(`Cannot generate a unique file name: ${baseName}${ext}`);
+    });
+}
+//compare a data buffer against a file on disk
+function compareDataToFile(adapter, filePath, data) {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (obsidian.Platform.isMobile) {
+            //mobile: read file into memory, compare with Uint8Array
+            if (data.byteLength > MAX_MOBILE_COMPARE_SIZE)
+                return false;
+            const fileBuf = yield adapter.readBinary(filePath);
+            return compareArrayBuffers(fileBuf, data);
+        }
+        //desktop: chunk by chunk (no full-file load)
+        const absPath = pathJoin([adapter.basePath, filePath]);
+        const fh = yield fs2.open(absPath, "r");
+        try {
+            const stat = yield fh.stat();
+            if (stat.size !== data.byteLength) {
+                return false;
+            }
+            const fileBuf = Buffer.alloc(COMPARE_CHUNK_SIZE);
+            const dataView = new Uint8Array(data);
+            let position = 0;
+            for (;;) {
+                const { bytesRead } = yield fh.read(fileBuf, 0, COMPARE_CHUNK_SIZE, position);
+                if (bytesRead === 0)
+                    return true; // EOF, all chunks matched
+                if (!fileBuf
+                    .subarray(0, bytesRead)
+                    .equals(Buffer.from(dataView.buffer, dataView.byteOffset + position, bytesRead)))
+                    return false;
+                position += bytesRead;
+            }
+        }
+        finally {
+            yield fh.close().catch(() => { });
+        }
+    });
+}
+//compare two files on disk
+function compareFiles(adapter, pathA, pathB) {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (obsidian.Platform.isMobile) {
+            //mobile: read both files into memory, compare with Uint8Array
+            const statA = yield adapter.stat(pathA);
+            if (!statA || statA.size > MAX_MOBILE_COMPARE_SIZE)
+                return false;
+            const [bufA, bufB] = yield Promise.all([
+                adapter.readBinary(pathA),
+                adapter.readBinary(pathB),
+            ]);
+            return compareArrayBuffers(bufA, bufB);
+        }
+        //desktop: chunk by chunk via Node fs (no full-file read)
+        const basePath = adapter.basePath;
+        const absA = pathJoin([basePath, pathA]);
+        const absB = pathJoin([basePath, pathB]);
+        const fdA = fs2.open(absA, "r");
+        const fdB = fs2.open(absB, "r");
+        try {
+            const [a, b] = yield Promise.all([fdA, fdB]);
+            const bufA = Buffer.alloc(COMPARE_CHUNK_SIZE);
+            const bufB = Buffer.alloc(COMPARE_CHUNK_SIZE);
+            let position = 0;
+            for (;;) {
+                const [nA, nB] = yield Promise.all([
+                    a.read(bufA, 0, COMPARE_CHUNK_SIZE, position),
+                    b.read(bufB, 0, COMPARE_CHUNK_SIZE, position),
+                ]);
+                // different bytes read → files differ in size (should not happen after stat, but be safe)
+                if (nA.bytesRead !== nB.bytesRead)
+                    return false;
+                if (nA.bytesRead === 0)
+                    return true; // both EOF at same position
+                if (!bufA.subarray(0, nA.bytesRead).equals(bufB.subarray(0, nB.bytesRead)))
+                    return false;
+                position += nA.bytesRead;
+            }
+        }
+        finally {
+            yield Promise.all([fdA, fdB])
+                .then(([a, b]) => Promise.all([a.close(), b.close()]))
+                .catch(() => { });
+        }
+    });
+}
+function trimTags(link) {
+    return link.split(/[#?&\s]+/)[0];
 }
 function pathJoin(parts) {
-    const result = path__default["default"].join(...parts);
+    const result = path$2.join(...parts);
     // it seems that obsidian do not understand paths with backslashes in Windows, so turn them into forward slashes
     return result.replace(/\\/g, "/");
 }
@@ -6652,47 +9878,82 @@ function normalizePath(path) {
     return path.replace(/\\/g, "/");
 }
 function encObsURI(e) {
-    return e.replace(/[\\\x00\x08\x0B\x0C\x0E-\x1F ]/g, (function (e) {
+    return e.replace(/[\\\x00\x08\x0B\x0C\x0E-\x1F ]/g, function (e) {
         return encodeURIComponent(e);
-    }));
+    });
 }
 /**
- * https://github.com/mnaoumov/obsidian-dev-utils (modified)
- * @param blob - The Blob object to convert.
- * @param imgQuality - The quality of the image (0 to 1).
- * @returns A promise that resolves to an ArrayBuffer.
+ * Converts image bytes to a compressed image in the requested format (JPEG or WEBP).
+ *
+ * The image is decoded, drawn onto a white-background canvas (JPEG has no alpha),
+ * and re-encoded at the requested quality. No base64 intermediate is created:
+ * input goes through URL.createObjectURL, output through canvas.toBlob.
+ *
+ * @param data   - Image bytes (PNG, WEBP, JPEG, …).
+ * @param quality - Compression quality, 0–1. Values above 1 are treated as a
+ *                  percentage and divided by 100. Clamped to [0, 1].
+ * @param mimeType - Target MIME type, "image/jpeg" (default) or "image/webp".
+ * @returns The compressed image bytes, or null if decoding/encoding failed.
  */
-function blobToJpegArrayBuffer(blob, imgQuality, imgType = "image/jpeg") {
+function blobToJpegArrayBuffer(data, quality, mimeType = "image/jpeg") {
     return __awaiter(this, void 0, void 0, function* () {
-        return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                const image = new Image();
-                image.onload = () => {
-                    const canvas = document.createElement('canvas');
-                    const context = canvas.getContext('2d');
-                    if (!context) {
-                        throw new Error('Could not get 2D context.');
-                    }
-                    const imageWidth = image.width;
-                    const imageHeight = image.height;
-                    let data = '';
-                    canvas.width = imageWidth;
-                    canvas.height = imageHeight;
-                    context.fillStyle = '#fff';
-                    context.fillRect(0, 0, imageWidth, imageHeight);
-                    context.save();
-                    context.translate(imageWidth / 2, imageHeight / 2);
-                    context.drawImage(image, 0, 0, imageWidth, imageHeight, -imageWidth / 2, -imageHeight / 2, imageWidth, imageHeight);
-                    context.restore();
-                    data = canvas.toDataURL(imgType, imgQuality);
-                    const arrayBuffer = base64ToBuff(data);
-                    resolve(arrayBuffer);
-                };
-                image.src = reader.result;
-            };
-            reader.readAsDataURL(blob);
-        });
+        if (!data || data.byteLength === 0) {
+            logError("blobToJpegArrayBuffer: empty input data", false);
+            return null;
+        }
+        const type = mimeType || "image/jpeg";
+        const q = Math.max(0, Math.min(1, quality > 1 ? quality / 100 : quality));
+        // Decode the source image via an object URL (no base64 roundtrip).
+        const sourceUrl = URL.createObjectURL(new Blob([data]));
+        try {
+            const image = yield loadImage(sourceUrl);
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+                throw new Error("Cannot get 2D canvas context");
+            }
+            // JPEG has no alpha channel: paint the background white first.
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(image, 0, 0);
+            // Encode directly to a Blob (no data-URL / base64 step).
+            const outBlob = yield canvasToBlob(canvas, type, q);
+            return yield readBlobAsArrayBuffer(outBlob);
+        }
+        catch (e) {
+            logError("Cannot compress image: " + String(e), false);
+            return null;
+        }
+        finally {
+            // Release the object URL regardless of success or failure.
+            URL.revokeObjectURL(sourceUrl);
+        }
+    });
+}
+/* --- Promise wrappers over browser callback APIs --- */
+function loadImage(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Cannot load image"));
+        img.src = src;
+    });
+}
+function canvasToBlob(canvas, type, quality) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => blob !== null
+            ? resolve(blob)
+            : reject(new Error("canvas.toBlob returned null")), type, quality);
+    });
+}
+function readBlobAsArrayBuffer(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => { var _a; return reject((_a = reader.error) !== null && _a !== void 0 ? _a : new Error("FileReader failed")); };
+        reader.readAsArrayBuffer(blob);
     });
 }
 
@@ -13976,6 +17237,2077 @@ var safeRegex_1 = safeRegex;
 
 var safeRegex$1 = /*@__PURE__*/getDefaultExportFromCjs(safeRegex_1);
 
+var ru = {
+    "Show notifications": "Показывать уведомления",
+    "Show notifications when pages were processed.": "Показывать уведомления при обработке страниц.",
+    "Context menu: download single image": "Контекстное меню: скачать отдельное изображение",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Показывать 'Скачать это изображение' при правой кнопке мыши на удалённом изображении в режиме Live Preview. Скачивает только это изображение и заменяет его ссылку.",
+    "Disable additional commands": "Отключить дополнительные команды",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Не показывать дополнительные команды в палитре команд. Перезагрузите плагин в настройках для вступления в силу (выкл/вкл).",
+    "Automatic processing": "Автоматическая обработка",
+    "Process notes on create/copy/paste.": "Обрабатывать заметки при создании/копировании/вставке.",
+    "Process images in frontmatter": "Обрабатывать изображения во frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Скачивать и локализовывать ссылки на изображения в YAML frontmatter. При отключении блок frontmatter остается нетронутым (ключ 'source' всё ещё используется как реферер для изображений в теле заметки).",
+    "Plain paths in frontmatter": "Простые пути во frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Записывать простые пути к файлам в YAML frontmatter вместо ![[embed]] ссылок. Необходимо для свойств-изображений в Bases. Ссылки в теле заметки не затрагиваются.",
+    "Automatic processing interval": "Интервал автоматической обработки",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Интервал в секундах для обновления обработки. Требуется время, чтобы изменённое содержимое заметки стало доступно плагинам.",
+    "Number of retries for every single attachment": "Количество попыток для каждого вложения",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Если происходит ошибка при скачивании (сеть и т.д.), попытаться скачать снова несколько раз.",
+    "Process all new markdown files": "Обрабатывать все новые markdown-файлы",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Обрабатывать все новые созданные/синхронизированные из облака файлы с соответствующими расширениями.",
+    "Process all new attachments": "Обрабатывать все новые вложения",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Плагин также переместит все вложения из папки Obsidian по умолчанию в папку плагина.",
+    "File name template": "Шаблон имени файла",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Шаблон для имён новых вложений. Переменные: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. По умолчанию: ${md5}_MD5 (обратная совместимость). Примеры: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Используйте 'Папка для сохранения новых вложений' для подпапок.",
+    "Use markdown link format with angle brackets ![](<link>)": "Использовать формат markdown-ссылки с угловыми скобками ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Принудительно использовать формат markdown-ссылки с угловыми скобками вместо закодированного URI при генерации ссылок.",
+    "Process Canvas files": "Обрабатывать файлы Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Обрабатывать изображения в Obsidian Canvas (.canvas файлы)",
+    "URL exclude regexps": "Регулярные выражения для исключения URL",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Одна строка - одно регулярное выражение. Примеры:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Скачивать неизвестные типы файлов",
+    "Download unknown filetypes and save them with .unknown extension.": "Скачивать неизвестные типы файлов и сохранять их с расширением .unknown.",
+    "Compress images (Web Images)": "Сжимать изображения (Веб-изображения)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Сжимать все скачанные изображения. Может уменьшить размер файла в несколько раз, но также может повлиять на производительность.",
+    "Compress images (Pasted Images)": "Сжимать изображения (Вставленные изображения)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Сжимать все вставленные изображения. Может уменьшить размер файла в несколько раз, но также может повлиять на производительность.",
+    "Compression type": "Тип сжатия",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Выберите тип сжатия изображений. Имейте в виду, что формат webp имеет ограничения по размеру изображения.",
+    "Excluded folders": "Исключённые папки",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Исключённые папки. Новые файлы в этих папках не будут обрабатываться автоматически.",
+    "Image Quality": "Качество изображения",
+    "Image quality selection (30 to 100).": "Выбор качества изображения (от 30 до 100).",
+    "File size lower limit in Kb": "Нижний предел размера файла в Кб",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Не скачивать файлы с размером меньше этого значения. Установите 0 для отсутствия лимита.",
+    Exclusions: "Исключения",
+    "The plugin will not download attachments with these extensions.": "Плагин не будет скачивать вложения с этими расширениями.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Не создавать папку вложений Obsidian (Для совместимости с другими плагинами)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Плагин не будет создавать папку вложений Obsidian. Это может привести к некорректной работе плагина.",
+    "Preserve link captions": "Сохранять подписи ссылок",
+    "Add media links captions to converted tags.": "Добавлять подписи медиа-ссылок к преобразованным тегам.",
+    "Include pattern": "Шаблон включения",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Включать только файлы с расширениями, соответствующими этому шаблону. Пример: md|canvas",
+    "Remove files completely": "Удалять файлы полностью",
+    "Do not move orphaned files into the garbage can.": "Не перемещать осиротевшие файлы в корзину.",
+    "How to write paths in tags": "Как писать пути в тегах",
+    "Select whether to write full paths in tags or not.": "Выберите, писать ли полные пути в тегах или нет.",
+    "Date format": "Формат даты",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Формат даты для переменной ${date}. Например:\n                  | MMMM Do YYYY, h:mm:ss a (20 марта 2024, 10:54:46) \n                  | dddd  (среда)\n                  | MMM Do YY  (мар 20 24)",
+    "Folder to save new attachments": "Папка для сохранения новых вложений",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Выберите, куда будут сохраняться все новые вложения.\nМожно использовать шаблоны, например _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Перемещать/удалять/переименовывать медиа-папку",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Переименовать или переместить эту папку в корзину Obsidian или систему при удалении/переименовании/перемещении связанной заметки. \n                  Эта настройка работает только если путь содержит шаблон ${notename} в конце\n                  и выбраны опции 'Рядом с заметкой в указанной ниже папке' / 'Относительно заметки'.\n                  Используйте на свой страх и риск.",
+    "Media folder": "Медиа-папка",
+    "Folder to keep all downloaded media files.": "Папка для хранения всех скачанных медиа-файлов.",
+    Debug: "Отладка",
+    "Enable debug output to console.": "Включить вывод отладочной информации в консоль.",
+    "Interface settings": "Настройки интерфейса",
+    "Processing settings": "Настройки обработки",
+    "Note settings": "Настройки заметок",
+    "Orphaned attachments": "Осиротевшие вложения",
+    "Media folder settings": "Настройки медиа-папки",
+    Troubleshooting: "Устранение неполадок",
+    "The value should be a positive integer number between 5 and 3600!": "Значение должно быть положительным целым числом от 5 до 3600!",
+    "The value should be a positive integer number between 1 and 6!": "Значение должно быть положительным целым числом от 1 до 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Шаблон имени файла не может содержать разделители путей. Используйте 'Папку для сохранения новых вложений' для установки подпапок.",
+    "The value should be a positive integer number between 10 and 100!": "Значение должно быть положительным целым числом от 10 до 100!",
+    "The value should be a positive integer!": "Значение должно быть положительным целым числом!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Небезопасное регулярное выражение! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Небезопасное имя папки! Некоторые символы запрещены в некоторых файловых системах.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Полный путь",
+    "Relative to note": "Относительно заметки",
+    "Only filename": "Только имя файла",
+    "Copy Obsidian settings": "Копировать настройки Obsidian",
+    "In the root folder specified below": "В корневую папку, указанную ниже",
+    "Next to note in the folder specified below": "Рядом с заметкой в папке, указанной ниже",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Невозможно скопировать/загрузить вложение! Попробуйте добавить referer в frontmatter поле 'source'.",
+    "Attachments for '{p}' were processed.": "Вложения для '{p}' обработаны.",
+    "WARNING!\r\nAttachments for '{p}' were processed, but some attachments were not downloaded/replaced...": "ВНИМАНИЕ!\r\nВложения для '{p}' обработаны, но некоторые вложения не были загружены/заменены...",
+    "Page '{p}' has been processed, but nothing was changed.": "Страница '{p}' обработана, но ничего не изменилось.",
+    "Cannot get current note/canvas!": "Не удалось получить текущую заметку/холст!",
+    "The note/canvas file is not found! Try to save the file before running the command.": "Файл заметки/холста не найден! Попробуйте сохранить файл перед выполнением команды.",
+    "Media links were found, processing...": "Найдены медиа-ссылки, обрабатываю...",
+    "There were errors while processing files. Please, check the console for more details.": "Во время обработки файлов возникли ошибки. Проверьте консоль для получения подробной информации.",
+    "All files have been processed successfully. Let's check for orphaned files! (command: Find orphaned attachments)": "Все файлы успешно обработаны. Давайте проверим неиспользуемые вложения! (команда: Найти неиспользуемые вложения)",
+    "All attachments have been processed successfully.": "Все вложения успешно обработаны.",
+    "There were errors while processing some attachments. Please, check the console for more details.": "При обработке некоторых вложений возникли ошибки. Проверьте консоль для получения подробной информации.",
+    "No orphaned files found!": "Неиспользуемые файлы не найдены!",
+    "There were errors while finding orphaned files. Please, check the console for more details.": "При поиске неиспользуемых файлов возникли ошибки. Проверьте консоль для получения подробной информации.",
+    "Orphaned files were found. Check and remove them via the command: Find orphaned attachments": "Найдены неиспользуемые файлы. Проверьте и удалите их с помощью команды: Найти неиспользуемые вложения",
+    "{p} file(s) {p}": "{p} файл(ов) {p}",
+    "There were errors while removing orphaned files. Please, check the console for more details.": "При удалении неиспользуемых файлов возникли ошибки. Проверьте консоль для получения подробной информации.",
+    "Attachment folder name has been changed. Renaming notes is recommended (command: Rename notes in the current folder)!": "Имя папки вложений изменено. Рекомендуется переименовать заметки (команда: Переименовать заметки в текущей папке)!",
+    "The note was renamed to {p}": "Заметка переименована в {p}",
+    "Cannot rename.": "Невозможно переименовать.",
+    "Attachment folder was renamed to {p}": "Папка вложений переименована в {p}",
+    "Attachment folder {p} was moved to trash can.": "Папка вложений {p} перемещена в корзину.",
+    "Cannot get current note! ": "Не удалось получить текущую заметку! ",
+    "Cannot move attachment folder: \r\n{p}": "Не удалось переместить папку вложений: \r\n{p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter '{p}' пропущен (ошибка парсинга)",
+    "Image downloaded and linked in '{p}'.": "Изображение загружено и связано в '{p}'.",
+    "Please select a note or click inside selected note in canvas.": "Пожалуйста, выберите заметку или кликните внутри выбранной заметки в canvas.",
+    "Please, select a note or click inside a note in canvas!": "Пожалуйста, выберите заметку или кликните внутри заметки в canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Удаленное изображение не найдено в '{p}' или оно уже локально.",
+    "Single image download failed: {p}": "Не удалось загрузить изображение: {p}",
+    "The attachment folder {p} does not exist!": "Папка вложений {p} не существует!",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Эта команда не может выполняться в корне хранилища или в подпапке рядом с заметкой!\nПожалуйста, сначала измените настройки!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Эта команда требует настройки 'Рядом с заметкой в папке, указанной ниже' и шаблона '${notename}' в конце, также путь не может содержать шаблон ${date}.\nПожалуйста, сначала измените настройки!\r\n",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Ваша папка медиа Obsidian установлена на {p} и создана плагином. Пожалуйста, попробуйте снова.",
+    "{p} attachments for note {p} were processed.": "{p} вложений для заметки {p} обработано.",
+    "Buy me a coffee": "Купи мне кофе",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Если Local Images Plus делает вашу работу в Obsidian удобнее, поддержите разработку. Каждая чашка кофе помогает проекту жить!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Шаблон для имён новых вложений. Переменные: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. По умолчанию: ${md5}_MD5 (обратная совместимость). Примеры: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Используйте папку для сохранения новых вложений для подпапок.",
+    "Save source URL": "Сохранять URL источника",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Сохранять исходный URL после обработки. 'Ссылка под картинкой' добавляет строку [Источник](url) под тегом.",
+    "Don't save": "Не сохранять",
+    "Link below image": "Ссылка под картинкой",
+    "Text below image": "Текст под картинкой",
+    "As caption": "Как подпись",
+    "Support": "Поддержка",
+    "Enjoying this plugin?": "Нравится этот плагин?",
+    "Searching for orphaned attachments...": "Поиск осиротевших вложений...",
+    "Searching": "Поиск",
+    "Download this image": "Скачать это изображение",
+    "Convert HTML to Markdown": "Конвертировать HTML в Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Конвертировать HTML-содержимое в Markdown перед обработкой вложений. Сначала заметка конвертируется целиком, затем вложения ищутся как обычно. При конвертации показывается уведомление.",
+    "Note was converted from HTML to Markdown.": "Заметка была конвертирована из HTML в Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "Вложение(я) ({p}) не удалось скачать. Попробуйте добавить реферер в поле 'source' во frontmatter.",
+    "Downloading attachments...": "Загрузка вложений...",
+    "Downloading": "Загрузка",
+};
+
+var pl = {
+    "Show notifications": "Pokaż powiadomienia",
+    "Show notifications when pages were processed.": "Pokaż powiadomienia po przetworzeniu stron.",
+    "Context menu: download single image": "Menu kontekstowe: pobierz pojedyncze zdjęcie",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Pokaż 'Pobierz to zdjęcie' po kliknięciu prawym przyciskiem myszy na zdalnym obrazie w Podglądzie na żywo. Pobiera tylko to zdjęcie i zastępuje jego link.",
+    "Disable additional commands": "Wyłącz dodatkowe komendy",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Nie pokazuj dodatkowych komend w palecie komend. Przeładuj wtyczkę w ustawieniach, aby changes weszły w życie (wyłącz/włącz).",
+    "Automatic processing": "Automatyczne przetwarzanie",
+    "Process notes on create/copy/paste.": "Przetwarzaj notatki przy tworzeniu/kopiowaniu/wklejaniu.",
+    "Process images in frontmatter": "Przetwarzaj obrazy we frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Pobieraj i lokalizuj linki do obrazów w YAML frontmatter. Gdy wyłączone, blok frontmatter pozostaje nienaruszony (klucz 'source' nadal używany jako referer dla obrazów w treści).",
+    "Plain paths in frontmatter": "Ścieżki bez linków we frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Zapisuj zwykłe ścieżki plików w YAML frontmatter zamiast linków ![[embed]]. Wymagane dla właściwości obrazu w Bases. Linki w treści nie są zmieniane.",
+    "Automatic processing interval": "Interwał automatycznego przetwarzania",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Interwał w sekundach do aktualizacji przetwarzania. Potrzeba trochę czasu, aby zmieniona treść notatki stała się dostępna dla wtyczek.",
+    "Number of retries for every single attachment": "Liczba prób dla każdego załącznika",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Jeśli wystąpi błąd podczas pobierania (sieć itp.), spróbuj pobrać ponownie kilka razy.",
+    "Process all new markdown files": "Przetwarzaj wszystkie nowe pliki markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Przetwarzaj wszystkie nowe utworzone/pliki zsynchronizowane z chmurą z odpowiadającymi rozszerzeniami.",
+    "Process all new attachments": "Przetwarzaj wszystkie nowe załączniki",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Wtyczka również przeniesie wszystkie załączniki z domyślnego folderu Obsidian do folderu wtyczki.",
+    "File name template": "Szablon nazwy pliku",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Szablon nazw nowych załączników. Zmienne: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Domyślnie: ${md5}_MD5 (kompatybilność wsteczna). Przykłady: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Użyj 'Folder do zapisywania nowych załączników' dla podfolderów.",
+    "Use markdown link format with angle brackets ![](<link>)": "Użyj formatu linku markdown z nawiasami kątowymi ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Wymuś użycie formatu linku markdown z nawiasami kątowymi zamiast zakodowanego URI przy generowaniu linków.",
+    "Process Canvas files": "Przetwarzaj pliki Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Przetwarzaj obrazy w Obsidian Canvas (pliki .canvas)",
+    "URL exclude regexps": "Wyrażenia regularne do wykluczania URL",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Po jednym w linii: wyrażenia regularne do wykluczania URL podczas pobierania. Przykłady:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Pobieraj nieznane typy plików",
+    "Download unknown filetypes and save them with .unknown extension.": "Pobieraj nieznane typy plików i zapisuj je z rozszerzeniem .unknown.",
+    "Compress images (Web Images)": "Kompresuj obrazy (Obrazy z sieci)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Kompresuj wszystkie pobrane obrazy. Może zmniejszyć rozmiar pliku kilka razy, ale może też wpłynąć na wydajność.",
+    "Compress images (Pasted Images)": "Kompresuj obrazy (Wklejone obrazy)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Kompresuj wszystkie wklejone obrazy. Może zmniejszyć rozmiar pliku kilka razy, ale może też wpłynąć na wydajność.",
+    "Compression type": "Typ kompresji",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Wybierz typ kompresji obrazów. Pamiętaj, że format webp ma ograniczenia rozmiaru obrazu.",
+    "Excluded folders": "Wykluczone foldery",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Wykluczone foldery. Nowe pliki w tych folderach nie będą przetwarzane automatycznie.",
+    "Image Quality": "Jakość obrazu",
+    "Image quality selection (30 to 100).": "Wybór jakości obrazu (od 30 do 100).",
+    "File size lower limit in Kb": "Dolny limit rozmiaru pliku w KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Nie pobieraj plików mniejszych niż ta wartość. Ustaw 0 dla braku limitu.",
+    Exclusions: "Wykluczenia",
+    "The plugin will not download attachments with these extensions.": "Wtyczka nie będzie pobierać załączników z tymi rozszerzeniami.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Nie twórz folderu załączników Obsidian (Dla kompatybilności z innymi wtyczkami)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Wtyczka nie utworzy folderu załączników Obsidian. Może to spowodować nieprawidłowe działanie wtyczki.",
+    "Preserve link captions": "Zachowaj podpisy linków",
+    "Add media links captions to converted tags.": "Dodaj podpisy linków multimedialnych do przekonwertowanych tagów.",
+    "Include pattern": "Wzór dołączania",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Dołączaj tylko pliki z rozszerzeniami pasującymi do tego wzoru. Przykład: md|canvas",
+    "Remove files completely": "Usuwaj pliki całkowicie",
+    "Do not move orphaned files into the garbage can.": "Nie przenoś osieroconych plików do kosza.",
+    "How to write paths in tags": "Jak zapisywać ścieżki w tagach",
+    "Select whether to write full paths in tags or not.": "Wybierz, czy zapisywać pełne ścieżki w tagach, czy nie.",
+    "Date format": "Format daty",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Format daty dla zmiennej ${date}. Np.\n                  | MMMM Do YYYY, h:mm:ss a (20 marca 2024, 10:54:46) \n                  | dddd  (środa)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Folder do zapisywania nowych załączników",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Wybierz, gdzie będą zapisywane wszystkie nowe załączniki.\nMożesz używać szablonów np. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Przenieś/usuń/zmień nazwę folderu mediów",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Zmień nazwę lub przenieś ten folder do kosza Obsidian lub systemowego, gdy skojarzona notatka zostanie usunięta/przeniesiona/zmieniona nazwa. \n                  To ustawienie działa tylko jeśli ścieżka zawiera szablon ${notename} na końcu\n                  i wybrano opcje 'Obok notatki w folderze poniżej' / 'Względem notatki'.\n                  Używaj na własne ryzyko.",
+    "Media folder": "Folder mediów",
+    "Folder to keep all downloaded media files.": "Folder do przechowywania wszystkich pobranych plików multimedialnych.",
+    Debug: "Debugowanie",
+    "Enable debug output to console.": "Włącz wyjście debugowania do konsoli.",
+    "Interface settings": "Ustawienia interfejsu",
+    "Processing settings": "Ustawienia przetwarzania",
+    "Note settings": "Ustawienia notatek",
+    "Orphaned attachments": "Osierocone załączniki",
+    "Media folder settings": "Ustawienia folderu mediów",
+    Troubleshooting: "Rozwiązywanie problemów",
+    "The value should be a positive integer number between 5 and 3600!": "Wartość musi być dodatnią liczbą całkowitą z przedziału 5 do 3600!",
+    "The value should be a positive integer number between 1 and 6!": "Wartość musi być dodatnią liczbą całkowitą z przedziału 1 do 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Szablon nazwy pliku nie może zawierać separatorów ścieżek. Użyj 'Folderu do zapisywania nowych załączników' do ustawienia podfolderów.",
+    "The value should be a positive integer number between 10 and 100!": "Wartość musi być dodatnią liczbą całkowitą z przedziału 10 do 100!",
+    "The value should be a positive integer!": "Wartość musi być dodatnią liczbą całkowitą!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Niebezpieczne wyrażenie regularne! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Niebezpieczna nazwa folderu! Niektóre znaki są zabronione w niektórych systemach plików.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Pełna ścieżka",
+    "Relative to note": "Względem notatki",
+    "Only filename": "Tylko nazwa pliku",
+    "Copy Obsidian settings": "Skopiuj ustawienia Obsidian",
+    "In the root folder specified below": "W folderze głównym podanym poniżej",
+    "Next to note in the folder specified below": "Obok notatki w folderze podanym poniżej",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Nie można skopiować/pobrać załącznika! Spróbuj dodać referer w polu 'source' frontmatter.",
+    "{p} file(s) {p}": "{p} plik(ów) {p}",
+    "{p} attachments for note {p}": "{p} załączników dla notatki {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Pominięto frontmatter '{p}' (błąd parsowania)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Folder mediów Obsidian ustawiony na {p} został utworzony przez wtyczkę. Spróbuj ponownie.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Folder mediów Obsidian ustawiony na {p} został zmieniony na {p}. Konieczna może być aktualizacja ustawień wtyczki.",
+    "Attachment folder was renamed to {p}": "Folder załączników został zmieniony na {p}",
+    "Attachment folder {p} was moved to trash can.": "Folder załączników {p} został przeniesiony do kosza.",
+    "Attachments for '{p}' were processed.": "Załączniki dla '{p}' zostały przetworzone.",
+    "Cannot get current note! ": "Nie można pobrać bieżącej notatki! ",
+    "Cannot get current note/canvas!": "Nie można pobrać bieżącej notatki/canvas!",
+    "Cannot move attachment folder: \r\n{p}": "Nie można przenieść folderu załączników: \r\n{p}",
+    "Cannot rename.": "Nie można zmienić nazwy.",
+    "Image downloaded and linked in '{p}'.": "Obraz pobrany i połączony w '{p}'.",
+    "Media links were found, processing...": "Znaleziono linki multimedialne, przetwarzanie...",
+    "No orphaned files found!": "Nie znaleziono plików osieroconych!",
+    "Page '{p}' has been processed, but nothing was changed.": "Strona '{p}' została przetworzona, ale nic nie zmieniło się.",
+    "Please select a note or click inside selected note in canvas.": "Proszę wybrać notatkę lub kliknąć wewnątrz wybranej notatki w canvas.",
+    "Please, select a note or click inside a note in canvas!": "Proszę wybrać notatkę lub kliknąć wewnątrz notatki w canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Obraz zdalny nie znaleziony w '{p}' lub jest już lokalny.",
+    "Single image download failed: {p}": "Pobieranie pojedynczego obrazu nie powiodło się: {p}",
+    "The attachment folder {p} does not exist!": "Folder załączników {p} nie istnieje!",
+    "The note was renamed to {p}": "Notatka została zmieniona na {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "To polecenie nie może działać w głównym folderze vault ani w podfolderze obok notatki!\nProszę najpierw zmienić ustawienia!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "To polecenie wymaga ustawień 'Obok notatki w folderze określonym poniżej' i wzorca '${notename}' na końcu włączonego, ścieżka również nie może zawierać wzorca ${date}.\nProszę najpierw zmienić ustawienia!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "OSTRZEŻENIE!\r\nZałączniki dla \'{p}\' zostały przetworzone, ale niektóre załączniki nie zostały pobrane/zastąpione...",
+    "{p} attachments for note {p} were processed.": "{p} załączników dla notatki {p} przetworzono.",
+    "Buy me a coffee": "Postaw mi kawę",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Jeśli Local Images Plus ulepsza Twój przepływ pracy w Obsidian, rozważ wsparcie rozwoju. Każda kawa pomaga utrzymać ten projekt przy życiu!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Szablon dla nowych nazw załączników. Zmienne: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Domyślnie: ${md5}_MD5 (wstecznie kompatybilne). Przykłady: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Użyj 'Folder do zapisywania nowych załączników' dla podfolderów.",
+    "Save source URL": "Zapisz URL źródła",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Zachowaj oryginalny URL po przetwarzaniu. 'Link pod obrazkiem' dodaje linię [Źródło](url) pod tagiem.",
+    "Don't save": "Nie zapisuj",
+    "Link below image": "Link pod obrazkiem",
+    "Text below image": "Tekst pod obrazkiem",
+    "As caption": "Jako podpis",
+    "Support": "Wsparcie",
+    "Enjoying this plugin?": "Podoba Ci się ta wtyczka?",
+    "Searching for orphaned attachments...": "Szukanie osieroconych załączników...",
+    "Searching": "Szukanie",
+    "Download this image": "Pobierz ten obrazek",
+    "Convert HTML to Markdown": "Konwertuj HTML na Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Konwertuj zawartość HTML na Markdown przed przetwarzaniem załączników. Najpierw cała notatka jest konwertowana, potem załączniki są szukane jak zwykle. Po konwersji wyświetlane jest powiadomienie.",
+    "Note was converted from HTML to Markdown.": "Notatka została skonwertowana z HTML na Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} załącznik(ów) nie udało się pobrać. Spróbuj dodać referer w polu 'source' we frontmatter.",
+    "Downloading attachments...": "Pobieranie załączników...",
+    "Downloading": "Pobieranie",
+};
+
+var de = {
+    "Show notifications": "Benachrichtigungen anzeigen",
+    "Show notifications when pages were processed.": "Benachrichtigungen anzeigen, wenn Seiten verarbeitet wurden.",
+    "Context menu: download single image": "Kontextmenü: Einzelnes Bild herunterladen",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "„Dieses Bild herunterladen“ anzeigen, wenn mit der rechten Maustaste auf ein externes Bild in der Live-Vorschau geklickt wird. Lädt nur dieses Bild herunter und ersetzt seinen Link.",
+    "Disable additional commands": "Zusätzliche Befehle deaktivieren",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Zusätzliche Befehle nicht in der Befehlspalette anzeigen. Plugin in den Einstellungen neu laden, damit die Änderung wirksam wird (aus/ein).",
+    "Automatic processing": "Automatische Verarbeitung",
+    "Process notes on create/copy/paste.": "Notizen beim Erstellen/Kopieren/Einfügen verarbeiten.",
+    "Process images in frontmatter": "Bilder im Frontmatter verarbeiten",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Bildlinks im YAML-Frontmatter herunterladen und lokalisieren. Wenn deaktiviert, bleibt der Frontmatter-Block unberührt (der 'source'-Schlüssel wird weiterhin als Referrer für Körperbilder verwendet).",
+    "Plain paths in frontmatter": "Einfache Pfade im Frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Einfache Dateipfade im YAML-Frontmatter anstelle von ![[embed]]-Links schreiben. Erforderlich für Bildeigenschaften in Bases. Links im Fließtext sind nicht betroffen.",
+    "Automatic processing interval": "Intervall der automatischen Verarbeitung",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervall in Sekunden für die Verarbeitungsaktualisierung. Es dauert etwas, bis geänderte Notiz-Inhalte für Plugins sichtbar sind.",
+    "Number of retries for every single attachment": "Anzahl Wiederholungen für jeden einzelnen Anhang",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Wenn ein Fehler beim Herunterladen auftritt (Netzwerk etc.), mehrmals neu herunterladen versuchen.",
+    "Process all new markdown files": "Alle neuen Markdown-Dateien verarbeiten",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Alle neu erstellten/cloud-synchronisierten Dateien mit entsprechenden Erweiterungen verarbeiten.",
+    "Process all new attachments": "Alle neuen Anhänge verarbeiten",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Das Plugin verschiebt auch alle Anhänge vom standardmäßigen Obsidian-Ordner in den Plugin-Ordner.",
+    "File name template": "Dateinamen-Vorlage",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Vorlage für neue Anhangsnamen. Variablen: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Standard: ${md5}_MD5 (rückwärtskompatibel). Beispiele: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. „Ordner für neue Anhänge“ für Unterordner verwenden.",
+    "Use markdown link format with angle brackets ![](<link>)": "Markdown-Link-Format mit spitzen Klammern ![](<link>) verwenden",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Erzwinge Verwendung des Markdown-Link-Formats mit spitzen Klammern statt kodiertem URI beim Generieren von Links.",
+    "Process Canvas files": "Canvas-Dateien verarbeiten",
+    "Process images in Obsidian Canvas (.canvas files)": "Bilder in Obsidian Canvas (.canvas-Dateien) verarbeiten",
+    "URL exclude regexps": "URL-Ausschluss-Regex",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Eins pro Zeile: Regex zum Ausschließen von URLs beim Herunterladen. Beispiele:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Unbekannte Dateitypen herunterladen",
+    "Download unknown filetypes and save them with .unknown extension.": "Unbekannte Dateitypen herunterladen und mit .unknown-Erweiterung speichern.",
+    "Compress images (Web Images)": "Bilder komprimieren (Web-Bilder)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Alle heruntergeladenen Bilder komprimieren. Kann Dateigröße um ein Vielfaches verringern, aber auch Leistung beeinträchtigen.",
+    "Compress images (Pasted Images)": "Bilder komprimieren (Eingefügte Bilder)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Alle eingefügten Bilder komprimieren. Kann Dateigröße um ein Vielfaches verringern, aber auch Leistung beeinträchtigen.",
+    "Compression type": "Komprimierungstyp",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Bildkomprimierungstyp wählen. Beachten Sie, dass das WebP-Format Bildgrößenbeschränkungen hat.",
+    "Excluded folders": "Ausgeschlossene Ordner",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Ausgeschlossene Ordner. Neue Dateien in diesen Ordnern werden nicht automatisch verarbeitet.",
+    "Image Quality": "Bildqualität",
+    "Image quality selection (30 to 100).": "Bildqualität-Auswahl (30 bis 100).",
+    "File size lower limit in Kb": "Untere Dateigrößen-Grenze in KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Keine Dateien kleiner als diesen Wert herunterladen. 0 für kein Limit.",
+    Exclusions: "Ausschlüsse",
+    "The plugin will not download attachments with these extensions.": "Das Plugin lädt keine Anhänge mit diesen Erweiterungen herunter.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Keinen Obsidian-Anhang-Ordner erstellen (Für Kompatibilität mit anderen Plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Das Plugin erstellt keinen Obsidian-Anhang-Ordner. Dies kann dazu führen, dass das Plugin fehlerhaft funktioniert.",
+    "Preserve link captions": "Link-Untertitel beibehalten",
+    "Add media links captions to converted tags.": "Medien-Link-Untertitel zu konvertierten Tags hinzufügen.",
+    "Include pattern": "Einschluss-Muster",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Nur Dateien mit Erweiterungen einschließen, die diesem Muster entsprechen. Beispiel: md|canvas",
+    "Remove files completely": "Dateien vollständig entfernen",
+    "Do not move orphaned files into the garbage can.": "Verwaiste Dateien nicht in den Papierkorb verschieben.",
+    "How to write paths in tags": "Wie Pfade in Tags geschrieben werden",
+    "Select whether to write full paths in tags or not.": "Wählen Sie, ob vollständige Pfade in Tags geschrieben werden sollen oder nicht.",
+    "Date format": "Datumsformat",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Datumsformat für die ${date}-Variable. Z. B.\n                  | MMMM Do YYYY, h:mm:ss a (20. März 2024, 10:54:46) \n                  | dddd  (Mittwoch)\n                  | MMM Do YY  (Mär 20 24)",
+    "Folder to save new attachments": "Ordner zum Speichern neuer Anhänge",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Wählen Sie, wo alle neuen Anhänge gespeichert werden.\nSie können Vorlagen verwenden z. B. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Medienordner verschieben/löschen/umbenennen",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Diesen Ordner in den Obsidian- oder System-Papierkorb umbenennen/verschieben, wenn die verknüpfte Notiz gelöscht/umbenannt/verschoben wird. \n                  Diese Einstellung wirkt nur, wenn der Pfad die ${notename}-Vorlage am Ende enthält\n                  und die Optionen „Neben Notiz im unten angegebenen Ordner“ / „Relativ zur Notiz“ ausgewählt sind.\n                  Auf eigene Gefahr verwenden.",
+    "Media folder": "Medienordner",
+    "Folder to keep all downloaded media files.": "Ordner für alle heruntergeladenen Mediendateien.",
+    Debug: "Debug",
+    "Enable debug output to console.": "Debug-Ausgabe in der Konsole aktivieren.",
+    "Interface settings": "Oberflächeneinstellungen",
+    "Processing settings": "Verarbeitungseinstellungen",
+    "Note settings": "Notiz-Einstellungen",
+    "Orphaned attachments": "Veraiste Anhänge",
+    "Media folder settings": "Medienordner-Einstellungen",
+    Troubleshooting: "Fehlerbehebung",
+    "The value should be a positive integer number between 5 and 3600!": "Der Wert muss eine positive Ganzzahl zwischen 5 und 3600 sein!",
+    "The value should be a positive integer number between 1 and 6!": "Der Wert muss eine positive Ganzzahl zwischen 1 und 6 sein!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Dateinamenvorlage darf keine Pfadtrennzeichen enthalten. Verwenden Sie „Ordner für neue Anhänge“ für Unterordner.",
+    "The value should be a positive integer number between 10 and 100!": "Der Wert muss eine positive Ganzzahl zwischen 10 und 100 sein!",
+    "The value should be a positive integer!": "Der Wert muss eine positive Ganzzahl sein!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Unsicherer Regex! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Unsicherer Ordnername! Einige Zeichen sind in manchen Dateisystemen verboten.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Vollständiger Pfad",
+    "Relative to note": "Relativ zur Notiz",
+    "Only filename": "Nur Dateiname",
+    "Copy Obsidian settings": "Obsidian-Einstellungen kopieren",
+    "In the root folder specified below": "Im unten angegebenen Stammordner",
+    "Next to note in the folder specified below": "Neben Notiz im unten angegebenen Ordner",
+    "Attachment folder was renamed to {p}": "Anhängeordner wurde in {p} umbenannt",
+    "Attachment folder {p} was moved to trash can.": "Anhängeordner {p} wurde in den Papierkorb verschoben.",
+    "Attachments for '{p}' were processed.": "Anhänge für '{p}' wurden verarbeitet.",
+    "Cannot get current note! ": "Aktuelle Notiz kann nicht ermittelt werden! ",
+    "Cannot get current note/canvas!": "Aktuelle Notiz/Canvas kann nicht ermittelt werden!",
+    "Cannot move attachment folder: \r\n{p}": "Anhängeordner kann nicht verschoben werden: \r\n{p}",
+    "Cannot rename.": "Kann nicht umbenannt werden.",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter von '{p}' übersprungen (Parse-Fehler)",
+    "Image downloaded and linked in '{p}'.": "Bild heruntergeladen und in '{p}' verlinkt.",
+    "Media links were found, processing...": "Medienlinks gefunden, wird verarbeitet...",
+    "No orphaned files found!": "Keine verwaiste Dateien gefunden!",
+    "Page '{p}' has been processed, but nothing was changed.": "Seite '{p}' wurde verarbeitet, aber nichts hat sich geändert.",
+    "Please select a note or click inside selected note in canvas.": "Bitte wählen Sie eine Notiz oder klicken Sie in eine ausgewählte Notiz im Canvas.",
+    "Please, select a note or click inside a note in canvas!": "Bitte wählen Sie eine Notiz oder klicken Sie in eine Notiz im Canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Remote-Bild in '{p}' nicht gefunden oder bereits lokal.",
+    "Single image download failed: {p}": "Einzelner Bild-Download fehlgeschlagen: {p}",
+    "The attachment folder {p} does not exist!": "Der Anhängeordner {p} existiert nicht!",
+    "The note was renamed to {p}": "Die Notiz wurde in {p} umbenannt",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Dieser Befehl kann nicht im Vault-Stammverzeichnis oder in einem Unterordner neben der Notiz ausgeführt werden!\nBitte ändern Sie zuerst die Einstellungen!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Dieser Befehl erfordert die Einstellungen 'Neben Notiz im unten angegebenen Ordner' und das Muster '${notename}' am Ende aktiviert, der Pfad darf auch kein ${date}-Muster enthalten.\nBitte ändern Sie zuerst die Einstellungen!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "WARNUNG!\r\nAnhänge für \'{p}\' wurden verarbeitet, aber einige Anhänge wurden nicht heruntergeladen/ersetzt...",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Ihr Obsidian-Medienordner ist auf {p} gesetzt und wurde vom Plugin erstellt. Bitte versuchen Sie es erneut.",
+    "{p} attachments for note {p} were processed.": "{p} Anhänge für Notiz {p} wurden verarbeitet.",
+    "{p} file(s) {p}": "{p} Datei(en) {p}",
+    "Buy me a coffee": "Kauf mir einen Kaffee",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Wenn Local Images Plus Ihren Obsidian-Workflow verbessert, unterstützen Sie die Entwicklung. Jeder Kaffee hilft, dieses Projekt am Leben zu erhalten!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Vorlage für neue Anhangsnamen. Variablen: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Standard: ${md5}_MD5 (abwärtskompatibel). Beispiele: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Verwenden Sie 'Ordner zum Speichern neuer Anhänge' für Unterordner.",
+    "Save source URL": "Quell-URL speichern",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Die ursprüngliche URL nach der Verarbeitung beibehalten. 'Link unter Bild' fügt eine [Quelle](url)-Zeile unter dem Tag hinzu.",
+    "Don't save": "Nicht speichern",
+    "Link below image": "Link unter Bild",
+    "Text below image": "Text unter Bild",
+    "As caption": "Als Bildunterschrift",
+    "Support": "Unterstützung",
+    "Enjoying this plugin?": "Gefällt Ihnen dieses Plugin?",
+    "Searching for orphaned attachments...": "Suche nach verwaisten Anhängen...",
+    "Searching": "Suche",
+    "Download this image": "Dieses Bild herunterladen",
+    "Convert HTML to Markdown": "HTML in Markdown konvertieren",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "HTML-Inhalt vor der Verarbeitung von Anhängen in Markdown konvertieren. Die gesamte Notiz wird zuerst konvertiert, dann werden Anhänge wie gewohnt gesucht. Bei der Konvertierung wird eine Benachrichtigung angezeigt.",
+    "Note was converted from HTML to Markdown.": "Notiz wurde von HTML in Markdown konvertiert.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} Anhang/Anhänge konnten nicht heruntergeladen werden. Versuchen Sie, einen Referer im Frontmatter-'source'-Feld hinzuzufügen.",
+    "Downloading attachments...": "Anhänge werden heruntergeladen...",
+    "Downloading": "Herunterladen",
+};
+
+var fr = {
+    "Show notifications": "Afficher les notifications",
+    "Show notifications when pages were processed.": "Afficher les notifications lorsque les pages ont été traitées.",
+    "Context menu: download single image": "Menu contextuel : télécharger une seule image",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Afficher 'Télécharger cette image' lors du clic droit sur une image distante dans l'aperçu en direct. Télécharge uniquement cette image et remplace son lien.",
+    "Disable additional commands": "Désactiver les commandes supplémentaires",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Ne pas afficher les commandes supplémentaires dans la palette de commandes. Rechargez le plugin dans les paramètres pour que cela prenne effet (désactiver/réactiver).",
+    "Automatic processing": "Traitement automatique",
+    "Process notes on create/copy/paste.": "Traiter les notes lors de la création/copie/collage.",
+    "Process images in frontmatter": "Traiter les images dans le frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Télécharger et localiser les liens d'images dans le frontmatter YAML. Lorsque désactivé, le bloc frontmatter reste intact (la clé 'source' est toujours utilisée comme référent pour les images du corps).",
+    "Plain paths in frontmatter": "Chemins simples dans le frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Écrire des chemins de fichiers simples dans le frontmatter YAML au lieu de liens ![[embed]]. Nécessaire pour les propriétés d'image dans Bases. Les liens du corps ne sont pas affectés.",
+    "Automatic processing interval": "Intervalle de traitement automatique",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervalle en secondes pour la mise à jour du traitement. Il faut un certain temps pour révéler le contenu modifié d'une note aux plugins.",
+    "Number of retries for every single attachment": "Nombre de tentatives pour chaque pièce jointe",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Si une erreur se produit pendant le téléchargement (réseau, etc.), essayer de re-télécharger plusieurs fois.",
+    "Process all new markdown files": "Traiter tous les nouveaux fichiers markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Traiter tous les fichiers nouvellement créés/synchronisés dans le cloud avec les extensions correspondantes.",
+    "Process all new attachments": "Traiter toutes les nouvelles pièces jointes",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Le plugin déplacera également toutes les pièces jointes du dossier par défaut d'Obsidian vers le dossier du plugin.",
+    "File name template": "Modèle de nom de fichier",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Modèle pour les noms des nouvelles pièces jointes. Variables : ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Défaut : ${md5}_MD5 (compatible avec les versions antérieures). Exemples : ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Utilisez 'Dossier pour sauvegarder les nouvelles pièces jointes' pour les sous-dossiers.",
+    "Use markdown link format with angle brackets ![](<link>)": "Utiliser le format de lien markdown avec crochets ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Forcer l'utilisation du format de lien markdown avec crochets au lieu d'URI encodé lors de la génération des liens.",
+    "Process Canvas files": "Traiter les fichiers Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Traiter les images dans Obsidian Canvas (fichiers .canvas)",
+    "URL exclude regexps": "Expressions régulières d'exclusion d'URL",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Une par ligne : expressions régulières pour exclure les URLs lors du téléchargement. Exemples :\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Télécharger les types de fichiers inconnus",
+    "Download unknown filetypes and save them with .unknown extension.": "Télécharger les types de fichiers inconnus et les enregistrer avec l'extension .unknown.",
+    "Compress images (Web Images)": "Compresser les images (Images Web)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Compresser toutes les images téléchargées. Peut réduire la taille du fichier de plusieurs fois, mais peut aussi affecter les performances.",
+    "Compress images (Pasted Images)": "Compresser les images (Images collées)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Compresser toutes les images collées. Peut réduire la taille du fichier de plusieurs fois, mais peut aussi affecter les performances.",
+    "Compression type": "Type de compression",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Sélectionner le type de compression d'image. Gardez à l'esprit que le format webp a des limitations de taille d'image.",
+    "Excluded folders": "Dossiers exclus",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Dossiers exclus. Les nouveaux fichiers dans ces dossiers ne seront pas traités automatiquement.",
+    "Image Quality": "Qualité d'image",
+    "Image quality selection (30 to 100).": "Sélection de la qualité d'image (30 à 100).",
+    "File size lower limit in Kb": "Limite inférieure de taille de fichier en Ko",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Ne pas télécharger les fichiers dont la taille est inférieure à cette valeur. Mettre 0 pour aucune limite.",
+    Exclusions: "Exclusions",
+    "The plugin will not download attachments with these extensions.": "Le plugin ne téléchargera pas les pièces jointes avec ces extensions.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Ne pas créer le dossier de pièces jointes Obsidian (Pour compatibilité avec d'autres plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Le plugin ne créera pas de dossier de pièces jointes Obsidian. Cela peut provoquer un comportement incorrect du plugin.",
+    "Preserve link captions": "Conserver les légendes des liens",
+    "Add media links captions to converted tags.": "Ajouter les légendes des liens médias aux balises converties.",
+    "Include pattern": "Modèle d'inclusion",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Inclure uniquement les fichiers avec extensions correspondant à ce modèle. Exemple : md|canvas",
+    "Remove files completely": "Supprimer les fichiers complètement",
+    "Do not move orphaned files into the garbage can.": "Ne pas déplacer les fichiers orphelins dans la corbeille.",
+    "How to write paths in tags": "Comment écrire les chemins dans les tags",
+    "Select whether to write full paths in tags or not.": "Sélectionner si les chemins complets doivent être écrits dans les tags ou non.",
+    "Date format": "Format de date",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Format de date pour la variable ${date}. Ex. :\n                  | MMMM Do YYYY, h:mm:ss a (20 mars 2024, 10:54:46) \n                  | dddd  (mercredi)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Dossier pour sauvegarder les nouvelles pièces jointes",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Sélectionner où toutes les nouvelles pièces jointes seront sauvegardées.\nVous pouvez utiliser des modèles, par ex. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Déplacer/supprimer/renommer le dossier média",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Renommer ou déplacer ce dossier dans la corbeille Obsidian ou système lorsque la note associée est supprimée/renommée/déplacée. \n                  Ce paramètre ne prend effet que si le chemin contient le modèle ${notename} à la fin\n                  et que les options 'À côté de la note dans le dossier spécifié ci-dessous' / 'Relatif à la note' sont sélectionnées.\n                  Utilisez ce paramètre à vos propres risques.",
+    "Media folder": "Dossier média",
+    "Folder to keep all downloaded media files.": "Dossier pour conserver tous les fichiers média téléchargés.",
+    Debug: "Débogage",
+    "Enable debug output to console.": "Activer la sortie de débogage dans la console.",
+    "Interface settings": "Paramètres de l'interface",
+    "Processing settings": "Paramètres de traitement",
+    "Note settings": "Paramètres des notes",
+    "Orphaned attachments": "Pièces jointes orphelines",
+    "Media folder settings": "Paramètres du dossier média",
+    Troubleshooting: "Dépannage",
+    "The value should be a positive integer number between 5 and 3600!": "La valeur doit être un entier positif entre 5 et 3600 !",
+    "The value should be a positive integer number between 1 and 6!": "La valeur doit être un entier positif entre 1 et 6 !",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Le modèle de nom de fichier ne peut pas contenir de séparateurs de chemin. Utilisez 'Dossier pour sauvegarder les nouvelles pièces jointes' pour définir les sous-dossiers.",
+    "The value should be a positive integer number between 10 and 100!": "La valeur doit être un entier positif entre 10 et 100 !",
+    "The value should be a positive integer!": "La valeur doit être un entier positif !",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Regex non sécurisé ! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Nom de dossier non sécurisé ! Certains caractères sont interdits dans certains systèmes de fichiers.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Chemin complet",
+    "Relative to note": "Relatif à la note",
+    "Only filename": "Nom de fichier seulement",
+    "Copy Obsidian settings": "Copier les paramètres Obsidian",
+    "In the root folder specified below": "Dans le dossier racine spécifié ci-dessous",
+    "Next to note in the folder specified below": "À côté de la note dans le dossier spécifié ci-dessous",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Impossible de copier/télécharger une pièce jointe ! Essayez d'ajouter un referer dans le champ 'source' du frontmatter.",
+    "{p} file(s) {p}": "{p} fichier(s) {p}",
+    "{p} attachments for note {p}": "{p} pièces jointes pour la note {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter de '{p}' ignoré (erreur d'analyse)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Le dossier média Obsidian défini sur {p} a été créé par le plugin. Veuillez réessayer.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Le dossier média Obsidian défini sur {p} a été modifié en {p}. Veuillez noter que les paramètres du plugin peuvent devoir être mis à jour.",
+    "Attachment folder was renamed to {p}": "Le dossier des pièces jointes a été renommé en {p}",
+    "Attachment folder {p} was moved to trash can.": "Le dossier des pièces jointes {p} a été déplacé dans la corbeille.",
+    "Attachments for '{p}' were processed.": "Les pièces jointes pour '{p}' ont été traitées.",
+    "Cannot get current note! ": "Impossible d'obtenir la note actuelle! ",
+    "Cannot get current note/canvas!": "Impossible d\'obtenir la note/canvas actuelle!",
+    "Cannot move attachment folder: \r\n{p}": "Impossible de déplacer le dossier des pièces jointes: \r\n{p}",
+    "Cannot rename.": "Impossible de renommer.",
+    "Image downloaded and linked in '{p}'.": "Image téléchargée et liée dans '{p}'.",
+    "Media links were found, processing...": "Liens multimédias trouvés, traitement en cours...",
+    "No orphaned files found!": "Aucun fichier orphelin trouvé!",
+    "Page '{p}' has been processed, but nothing was changed.": "La page '{p}' a été traitée, mais rien n'a changé.",
+    "Please select a note or click inside selected note in canvas.": "Veuillez sélectionner une note ou cliquer dans la note sélectionnée dans canvas.",
+    "Please, select a note or click inside a note in canvas!": "Veuillez sélectionner une note ou cliquer dans une note dans canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Image distante non trouvée dans '{p}' ou déjà locale.",
+    "Single image download failed: {p}": "Échec du téléchargement d'une image: {p}",
+    "The attachment folder {p} does not exist!": "Le dossier des pièces jointes {p} n'existe pas!",
+    "The note was renamed to {p}": "La note a été renommée en {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Cette commande ne peut pas s'exécuter à la racine du vault ou dans un sous-dossier à côté de la note!\nVeuillez d'abord modifier les paramètres!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Cette commande nécessite les paramètres 'À côté de la note dans le dossier spécifié ci-dessous' et le motif '${notename}' à la fin activé, aussi le chemin ne peut pas contenir le motif ${date}.\nVeuillez d'abord modifier les paramètres!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "ATTENTION!\r\nLes pièces jointes pour \'{p}\' ont été traitées, mais certaines pièces jointes n'ont pas été téléchargées/remplacées...",
+    "{p} attachments for note {p} were processed.": "{p} pièces jointes pour la note {p} ont été traitées.",
+    "Buy me a coffee": "Offrez-moi un café",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Si Local Images Plus améliore votre flux de travail Obsidian, envisagez de soutenir son développement. Chaque café aide à maintenir ce projet en vie !",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Modèle pour les nouveaux noms de pièces jointes. Variables : ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Par défaut : ${md5}_MD5 (rétrocompatible). Exemples : ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Utilisez 'Dossier pour enregistrer les nouvelles pièces jointes' pour les sous-dossiers.",
+    "Save source URL": "Enregistrer l'URL source",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Conserver l'URL d'origine après le traitement. 'Lien sous l'image' ajoute une ligne [Source](url) sous la balise.",
+    "Don't save": "Ne pas enregistrer",
+    "Link below image": "Lien sous l'image",
+    "Text below image": "Texte sous l'image",
+    "As caption": "En légende",
+    "Support": "Soutien",
+    "Enjoying this plugin?": "Vous aimez ce plugin ?",
+    "Searching for orphaned attachments...": "Recherche de pièces jointes orphelines...",
+    "Searching": "Recherche",
+    "Download this image": "Télécharger cette image",
+    "Convert HTML to Markdown": "Convertir HTML en Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Convertir le contenu HTML en Markdown avant de traiter les pièces jointes. La note entière est d'abord convertie, puis les pièces jointes sont recherchées comme d'habitude. Une notification est affichée lors de la conversion.",
+    "Note was converted from HTML to Markdown.": "La note a été convertie du HTML en Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} pièce(s) jointe(s) n'a(n'ont) pas pu être téléchargée(s). Essayez d'ajouter un référent dans le champ 'source' du frontmatter.",
+    "Downloading attachments...": "Téléchargement des pièces jointes...",
+    "Downloading": "Téléchargement",
+};
+
+var es = {
+    "Show notifications": "Mostrar notificaciones",
+    "Show notifications when pages were processed.": "Mostrar notificaciones cuando se procesaron las páginas.",
+    "Context menu: download single image": "Menú contextual: descargar imagen individual",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Mostrar 'Descargar esta imagen' al hacer clic derecho en una imagen remota en Vista Previa. Descarga solo esa imagen y reemplaza su enlace.",
+    "Disable additional commands": "Deshabilitar comandos adicionales",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "No mostrar comandos adicionales en la paleta de comandos. Recargue el plugin en la configuración para que surta efecto (apagar/encender).",
+    "Automatic processing": "Procesamiento automático",
+    "Process notes on create/copy/paste.": "Procesar notas al crear/copiar/pegar.",
+    "Process images in frontmatter": "Procesar imágenes en frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Descargar y localizar enlaces de imágenes en el frontmatter YAML. Cuando está desactivado, el bloque frontmatter queda intacto (la clave 'source' se sigue usando como referer para imágenes del cuerpo).",
+    "Plain paths in frontmatter": "Rutas simples en el frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Escribir rutas de archivos simples en el frontmatter YAML en lugar de enlaces ![[embed]]. Necesario para propiedades de imagen en Bases. Los enlaces del cuerpo no se ven afectados.",
+    "Automatic processing interval": "Intervalo de procesamiento automático",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervalo en segundos para actualización de procesamiento. Toma tiempo revelar el contenido cambiado de una nota a los plugins.",
+    "Number of retries for every single attachment": "Número de reintentos para cada adjunto",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Si ocurre un error durante la descarga (red, etc.) intentar re-descargar varias veces.",
+    "Process all new markdown files": "Procesar todos los nuevos archivos markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Procesar todos los archivos nuevos creados/sincronizados en la nube con extensiones correspondientes.",
+    "Process all new attachments": "Procesar todos los nuevos adjuntos",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "El plugin también moverá todos los adjuntos de la carpeta predeterminada de Obsidian a la carpeta del plugin.",
+    "File name template": "Plantilla de nombre de archivo",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Plantilla para nombres de nuevos adjuntos. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Por defecto: ${md5}_MD5 (compatible hacia atrás). Ejemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Carpeta para guardar nuevos adjuntos' para subcarpetas.",
+    "Use markdown link format with angle brackets ![](<link>)": "Usar formato de enlace markdown con corchetes angulares ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Forzar el uso de formato de enlace markdown con corchetes angulares en lugar de URI codificado al generar enlaces.",
+    "Process Canvas files": "Procesar archivos Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Procesar imágenes en Obsidian Canvas (archivos .canvas)",
+    "URL exclude regexps": "Expresiones regulares para excluir URLs",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Una por línea: expresiones regulares para excluir URLs al descargar. Ejemplos:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Descargar tipos de archivo desconocidos",
+    "Download unknown filetypes and save them with .unknown extension.": "Descargar tipos de archivo desconocidos y guardarlos con extensión .unknown.",
+    "Compress images (Web Images)": "Comprimir imágenes (Imágenes Web)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Comprimir todas las imágenes descargadas. Puede reducir el tamaño del archivo varias veces, pero también puede afectar el rendimiento.",
+    "Compress images (Pasted Images)": "Comprimir imágenes (Imágenes pegadas)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Comprimir todas las imágenes pegadas. Puede reducir el tamaño del archivo varias veces, pero también puede afectar el rendimiento.",
+    "Compression type": "Tipo de compresión",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Seleccionar tipo de compresión de imagen. Tenga en cuenta que el formato webp tiene limitaciones de tamaño de imagen.",
+    "Excluded folders": "Carpetas excluidas",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Carpetas excluidas. Los nuevos archivos en estas carpetas no se procesarán automáticamente.",
+    "Image Quality": "Calidad de imagen",
+    "Image quality selection (30 to 100).": "Selección de calidad de imagen (30 a 100).",
+    "File size lower limit in Kb": "Límite inferior de tamaño de archivo en KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "No descargar archivos con tamaño menor a este valor. Establezca 0 para sin límite.",
+    Exclusions: "Exclusiones",
+    "The plugin will not download attachments with these extensions.": "El plugin no descargará adjuntos con estas extensiones.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "No crear carpeta de adjuntos Obsidian (Para compatibilidad con otros plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "El plugin no creará una carpeta de adjuntos Obsidian. Esto puede causar que el plugin se comporte incorrectamente.",
+    "Preserve link captions": "Conservar leyendas de enlaces",
+    "Add media links captions to converted tags.": "Añadir leyendas de enlaces multimedia a etiquetas convertidas.",
+    "Include pattern": "Patrón de inclusión",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Incluir solo archivos con extensiones que coincidan con este patrón. Ejemplo: md|canvas",
+    "Remove files completely": "Eliminar archivos completamente",
+    "Do not move orphaned files into the garbage can.": "No mover archivos huérfanos a la papelera.",
+    "How to write paths in tags": "Cómo escribir rutas en etiquetas",
+    "Select whether to write full paths in tags or not.": "Seleccionar si escribir rutas completas en etiquetas o no.",
+    "Date format": "Formato de fecha",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Formato de fecha para la variable ${date}. Ej. :\n                  | MMMM Do YYYY, h:mm:ss a (20 de marzo 2024, 10:54:46) \n                  | dddd  (miércoles)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Carpeta para guardar nuevos adjuntos",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Seleccionar dónde se guardarán todos los nuevos adjuntos.\nPuede usar plantillas ej. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Mover/eliminar/renombrar carpeta multimedia",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Renombrar o mover esta carpeta a la papelera de Obsidian o del sistema cuando la nota asociada se elimina/renombra/mueve. \n                  Este ajuste surte efecto solo si la ruta contiene la plantilla ${notename} al final\n                  y las opciones 'Junto a la nota en la carpeta especificada abajo' / 'Relativo a la nota' están seleccionadas.\n                  Use este ajuste bajo su propio riesgo.",
+    "Media folder": "Carpeta multimedia",
+    "Folder to keep all downloaded media files.": "Carpeta para mantener todos los archivos multimedia descargados.",
+    Debug: "Depuración",
+    "Enable debug output to console.": "Habilitar salida de depuración a consola.",
+    "Interface settings": "Configuración de interfaz",
+    "Processing settings": "Configuración de procesamiento",
+    "Note settings": "Configuración de notas",
+    "Orphaned attachments": "Adjuntos huérfanos",
+    "Media folder settings": "Configuración de carpeta multimedia",
+    Troubleshooting: "Resolución de problemas",
+    "The value should be a positive integer number between 5 and 3600!": "El valor debe ser un número entero positivo entre 5 y 3600!",
+    "The value should be a positive integer number between 1 and 6!": "El valor debe ser un número entero positivo entre 1 y 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "La plantilla de nombre de archivo no puede contener separadores de ruta. Use 'Carpeta para guardar nuevos adjuntos' para establecer subcarpetas.",
+    "The value should be a positive integer number between 10 and 100!": "El valor debe ser un número entero positivo entre 10 y 100!",
+    "The value should be a positive integer!": "El valor debe ser un número entero positivo!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "¡Regex inseguro! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "¡Nombre de carpeta inseguro! Algunos caracteres están prohibidos en algunos sistemas de archivos.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Ruta completa",
+    "Relative to note": "Relativo a la nota",
+    "Only filename": "Solo nombre de archivo",
+    "Copy Obsidian settings": "Copiar configuración Obsidian",
+    "In the root folder specified below": "En la carpeta raíz especificada abajo",
+    "Next to note in the folder specified below": "Junto a la nota en la carpeta especificada abajo",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "¡No se puede copiar/descargar el adjunto! Intente agregar referer en el campo 'source' del frontmatter.",
+    "{p} file(s) {p}": "{p} archivo(s) {p}",
+    "{p} attachments for note {p}": "{p} adjuntos para la nota {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Se omitió el frontmatter de '{p}' (error de análisis)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Tu carpeta multimedia de Obsidian está establecida en {p} y fue creada por el plugin. Por favor, inténtalo de nuevo.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "La carpeta multimedia de Obsidian establecida en {p} ha cambiado a {p}. Es posible que sea necesario actualizar la configuración del plugin.",
+    "Attachment folder was renamed to {p}": "La carpeta de adjuntos fue renombrada a {p}",
+    "Attachment folder {p} was moved to trash can.": "La carpeta de adjuntos {p} fue movida a la papelera.",
+    "Attachments for '{p}' were processed.": "Los adjuntos para '{p}' fueron procesados.",
+    "Cannot get current note! ": "¡No se puede obtener la nota actual! ",
+    "Cannot get current note/canvas!": "¡No se puede obtener la nota/canvas actual!",
+    "Cannot move attachment folder: \r\n{p}": "No se puede mover la carpeta de adjuntos: \r\n{p}",
+    "Cannot rename.": "No se puede renombrar.",
+    "Image downloaded and linked in '{p}'.": "Imagen descargada y vinculada en '{p}'.",
+    "Media links were found, processing...": "Se encontraron enlaces multimedia, procesando...",
+    "No orphaned files found!": "¡No se encontraron archivos huérfanos!",
+    "Page '{p}' has been processed, but nothing was changed.": "La página '{p}' ha sido procesada, pero no cambió nada.",
+    "Please select a note or click inside selected note in canvas.": "Por favor, seleccione una nota o haga clic dentro de la nota seleccionada en canvas.",
+    "Please, select a note or click inside a note in canvas!": "¡Por favor, seleccione una nota o haga clic dentro de una nota en canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Imagen remota no encontrada en '{p}' o ya es local.",
+    "Single image download failed: {p}": "Falló la descarga de una imagen: {p}",
+    "The attachment folder {p} does not exist!": "¡La carpeta de adjuntos {p} no existe!",
+    "The note was renamed to {p}": "La nota fue renombrada a {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "¡Este comando no puede ejecutarse en la raíz del vault o en una subcarpeta junto a la nota!\n¡Por favor, cambie la configuración primero!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Este comando requiere la configuración 'Junto a la nota en la carpeta especificada abajo' y el patrón '${notename}' al final habilitado, además la ruta no puede contener el patrón ${date}.\n¡Por favor, cambie la configuración primero!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "¡ADVERTENCIA!\r\nLos adjuntos para \'{p}\' fueron procesados, pero algunos adjuntos no fueron descargados/reemplazados...",
+    "{p} attachments for note {p} were processed.": "{p} adjuntos para la nota {p} fueron procesados.",
+    "Buy me a coffee": "Cómprame un café",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Si Local Images Plus mejora tu flujo de trabajo en Obsidian, considera apoyar su desarrollo. ¡Cada café ayuda a mantener vivo este proyecto!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Plantilla para nuevos nombres de archivos adjuntos. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Por defecto: ${md5}_MD5 (compatible con versiones anteriores). Ejemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Usa 'Carpeta para guardar nuevos archivos adjuntos' para subcarpetas.",
+    "Save source URL": "Guardar URL de origen",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Conservar la URL original después del procesamiento. 'Enlace debajo de la imagen' añade una línea [Fuente](url) debajo de la etiqueta.",
+    "Don't save": "No guardar",
+    "Link below image": "Enlace debajo de la imagen",
+    "Text below image": "Texto debajo de la imagen",
+    "As caption": "Como pie de foto",
+    "Support": "Apoyo",
+    "Enjoying this plugin?": "¿Te gusta este plugin?",
+    "Searching for orphaned attachments...": "Buscando archivos adjuntos huérfanos...",
+    "Searching": "Búsqueda",
+    "Download this image": "Descargar esta imagen",
+    "Convert HTML to Markdown": "Convertir HTML a Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Convertir contenido HTML a Markdown antes de procesar los archivos adjuntos. Primero se convierte la nota completa, luego se buscan los archivos adjuntos como de costumbre. Se muestra una notificación cuando ocurre la conversión.",
+    "Note was converted from HTML to Markdown.": "La nota fue convertida de HTML a Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} archivo(s) adjunto(s) no se pudo(ieron) descargar. Intente agregar un referer en el campo 'source' del frontmatter.",
+    "Downloading attachments...": "Descargando archivos adjuntos...",
+    "Downloading": "Descarga",
+};
+
+var it = {
+    "Show notifications": "Mostra notifiche",
+    "Show notifications when pages were processed.": "Mostra notifiche quando le pagine sono state elaborate.",
+    "Context menu: download single image": "Menu contestuale: scarica singola immagine",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Mostra 'Scarica questa immagine' cliccando con il tasto destro su un'immagine remota in Anteprima Live. Scarica solo quell'immagine e sostituisce il suo link.",
+    "Disable additional commands": "Disabilita comandi aggiuntivi",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Non mostrare comandi aggiuntivi nella tavolozza dei comandi. Ricarica il plugin nelle impostazioni per rendere effettive le modifiche (spegni/accendi).",
+    "Automatic processing": "Elaborazione automatica",
+    "Process notes on create/copy/paste.": "Elabora note alla creazione/copia/incolla.",
+    "Process images in frontmatter": "Elabora immagini nel frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Scarica e localizza i link delle immagini nel frontmatter YAML. Quando disabilitato, il blocco frontmatter rimane intatto (la chiave 'source' è ancora usata come referer per le immagini del corpo).",
+    "Plain paths in frontmatter": "Percorsi semplici nel frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Scrivere percorsi di file semplici nel frontmatter YAML invece di link ![[embed]]. Necessario per le proprietà immagine in Bases. I link nel corpo non sono influenzati.",
+    "Automatic processing interval": "Intervallo elaborazione automatica",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervallo in secondi per l'aggiornamento dell'elaborazione. Ci vuole tempo per rivelare il contenuto modificato di una nota ai plugin.",
+    "Number of retries for every single attachment": "Numero di tentativi per ogni singolo allegato",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Se si verifica un errore durante il download (rete ecc.) prova a riscaricare più volte.",
+    "Process all new markdown files": "Elabora tutti i nuovi file markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Elabora tutti i file nuovi creati/sincronizzati sul cloud con estensioni corrispondenti.",
+    "Process all new attachments": "Elabora tutti i nuovi allegati",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Il plugin sposterà anche tutti gli allegati dalla cartella predefinita di Obsidian alla cartella del plugin.",
+    "File name template": "Modello nome file",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Modello per i nomi dei nuovi allegati. Variabili: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Predefinito: ${md5}_MD5 (compatibile con versioni precedenti). Esempi: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Usa 'Cartella per salvare nuovi allegati' per le sottocartelle.",
+    "Use markdown link format with angle brackets ![](<link>)": "Usa formato link markdown con parentesi angolari ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Forza l'uso del formato link markdown con parentesi angolari invece di URI codificato quando si generano link.",
+    "Process Canvas files": "Elabora file Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Elabora immagini in Obsidian Canvas (file .canvas)",
+    "URL exclude regexps": "Regex per escludere URL",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Uno per riga: regex per escludere URL durante il download. Esempi:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Scarica tipi di file sconosciuti",
+    "Download unknown filetypes and save them with .unknown extension.": "Scarica tipi di file sconosciuti e salvali con estensione .unknown.",
+    "Compress images (Web Images)": "Comprimi immagini (Immagini Web)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Comprimi tutte le immagini scaricate. Può ridurre la dimensione del file di varie volte, ma può anche influire sulle prestazioni.",
+    "Compress images (Pasted Images)": "Comprimi immagini (Immagini incollate)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Comprimi tutte le immagini incollate. Può ridurre la dimensione del file di varie volte, ma può anche influire sulle prestazioni.",
+    "Compression type": "Tipo compressione",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Seleziona tipo di compressione immagine. Tieni presente che il formato webp ha limitazioni di dimensione immagine.",
+    "Excluded folders": "Cartelle escluse",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Cartelle escluse. I nuovi file in queste cartelle non verranno elaborati automaticamente.",
+    "Image Quality": "Qualità immagine",
+    "Image quality selection (30 to 100).": "Selezione qualità immagine (da 30 a 100).",
+    "File size lower limit in Kb": "Limite inferiore dimensione file in KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Non scaricare file con dimensioni inferiori a questo valore. Imposta 0 per nessun limite.",
+    Exclusions: "Esclusioni",
+    "The plugin will not download attachments with these extensions.": "Il plugin non scaricherà allegati con queste estensioni.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Non creare cartella allegati Obsidian (Per compatibilità con altri plugin)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Il plugin non creerà una cartella allegati Obsidian. Questo potrebbe causare un comportamento errato del plugin.",
+    "Preserve link captions": "Preserva didascalie link",
+    "Add media links captions to converted tags.": "Aggiungi didascalie link media ai tag convertiti.",
+    "Include pattern": "Modello inclusione",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Includi solo file con estensioni che corrispondono a questo modello. Esempio: md|canvas",
+    "Remove files completely": "Rimuovi file completamente",
+    "Do not move orphaned files into the garbage can.": "Non spostare file orfani nel cestino.",
+    "How to write paths in tags": "Come scrivere percorsi nei tag",
+    "Select whether to write full paths in tags or not.": "Seleziona se scrivere percorsi completi nei tag o no.",
+    "Date format": "Formato data",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Formato data per la variabile ${date}. Es. :\n                  | MMMM Do YYYY, h:mm:ss a (20 marzo 2024, 10:54:46) \n                  | dddd  (mercoledì)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Cartella per salvare nuovi allegati",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Seleziona dove verranno salvati tutti i nuovi allegati.\nPuoi usare modelli es. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Sposta/elimina/rinomina cartella media",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Rinomina o sposta questa cartella nel cestino di Obsidian o di sistema quando la nota associata è eliminata/rinominata/spostata. \n                  Questa impostazione ha effetto solo se il percorso contiene il modello ${notename} alla fine\n                  e le opzioni 'Accanto alla nota nella cartella specificata sotto' / 'Relativo alla nota' sono selezionate.\n                  Usa questa impostazione a tuo rischio.",
+    "Media folder": "Cartella media",
+    "Folder to keep all downloaded media files.": "Cartella per mantenere tutti i file media scaricati.",
+    Debug: "Debug",
+    "Enable debug output to console.": "Abilita output debug su console.",
+    "Interface settings": "Impostazioni interfaccia",
+    "Processing settings": "Impostazioni elaborazione",
+    "Note settings": "Impostazioni note",
+    "Orphaned attachments": "Allegati orfani",
+    "Media folder settings": "Impostazioni cartella media",
+    Troubleshooting: "Risoluzione problemi",
+    "The value should be a positive integer number between 5 and 3600!": "Il valore deve essere un numero intero positivo tra 5 e 3600!",
+    "The value should be a positive integer number between 1 and 6!": "Il valore deve essere un numero intero positivo tra 1 e 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Il modello del nome file non può contenere separatori di percorso. Usa 'Cartella per salvare nuovi allegati' per impostare le sottocartelle.",
+    "The value should be a positive integer number between 10 and 100!": "Il valore deve essere un numero intero positivo tra 10 e 100!",
+    "The value should be a positive integer!": "Il valore deve essere un numero intero positivo!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Regex non sicuro! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Nome cartella non sicuro! Alcuni caratteri sono vietati in alcuni filesystem.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Percorso completo",
+    "Relative to note": "Relativo alla nota",
+    "Only filename": "Solo nome file",
+    "Copy Obsidian settings": "Copia impostazioni Obsidian",
+    "In the root folder specified below": "Nella cartella radice specificata sotto",
+    "Next to note in the folder specified below": "Accanto alla nota nella cartella specificata sotto",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Impossibile copiare/scaricare un allegato! Prova ad aggiungere referer nel campo 'source' del frontmatter.",
+    "{p} file(s) {p}": "{p} file {p}",
+    "{p} attachments for note {p}": "{p} allegati per la nota {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter di '{p}' saltato (errore di parsing)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "La cartella media di Obsidian impostata a {p} è stata creata dal plugin. Riprova.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "La cartella media di Obsidian impostata a {p} è stata cambiata in {p}. Potrebbe essere necessario aggiornare le impostazioni del plugin.",
+    "Attachment folder was renamed to {p}": "La cartella degli allegati è stata rinominata in {p}",
+    "Attachment folder {p} was moved to trash can.": "La cartella degli allegati {p} è stata spostata nel cestino.",
+    "Attachments for '{p}' were processed.": "Gli allegati per '{p}' sono stati elaborati.",
+    "Cannot get current note! ": "Impossibile ottenere la nota corrente! ",
+    "Cannot get current note/canvas!": "Impossibile ottenere la nota/canvas corrente!",
+    "Cannot move attachment folder: \r\n{p}": "Impossibile spostare la cartella degli allegati: \r\n{p}",
+    "Cannot rename.": "Impossibile rinominare.",
+    "Image downloaded and linked in '{p}'.": "Immagine scaricata e collegata in '{p}'.",
+    "Media links were found, processing...": "Trovati collegamenti multimediali, elaborazione...",
+    "No orphaned files found!": "Nessun file orfano trovato!",
+    "Page '{p}' has been processed, but nothing was changed.": "La pagina '{p}' è stata elaborata, ma nulla è cambiato.",
+    "Please select a note or click inside selected note in canvas.": "Seleziona una nota o clicca dentro la nota selezionata in canvas.",
+    "Please, select a note or click inside a note in canvas!": "Seleziona una nota o clicca dentro una nota in canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Immagine remota non trovata in '{p}' o è già locale.",
+    "Single image download failed: {p}": "Download singola immagine fallito: {p}",
+    "The attachment folder {p} does not exist!": "La cartella degli allegati {p} non esiste!",
+    "The note was renamed to {p}": "La nota è stata rinominata in {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Questo comando non può essere eseguito nella root del vault o in una sottocartella accanto alla nota!\nPer favore, cambia prima le impostazioni!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Questo comando richiede le impostazioni 'Accanto alla nota nella cartella specificata sotto' e il pattern '${notename}' alla fine abilitato, anche il percorso non può contenere il pattern ${date}.\nPer favore, cambia prima le impostazioni!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "ATTENZIONE!\r\nGli allegati per \'{p}\' sono stati elaborati, ma alcuni allegati non sono stati scaricati/sostituiti...",
+    "{p} attachments for note {p} were processed.": "{p} allegati per la nota {p} elaborati.",
+    "Buy me a coffee": "Offrimi un caffè",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Se Local Images Plus migliora il tuo flusso di lavoro in Obsidian, considera di supportarne lo sviluppo. Ogni caffè aiuta a mantenere vivo questo progetto!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Modello per i nuomi nomi degli allegati. Variabili: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Predefinito: ${md5}_MD5 (retrocompatibile). Esempi: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Usa 'Cartella per salvare i nuovi allegati' per le sottocartelle.",
+    "Save source URL": "Salva URL di origine",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Mantieni l'URL originale dopo l'elaborazione. 'Link sotto l'immagine' aggiunge una riga [Fonte](url) sotto il tag.",
+    "Don't save": "Non salvare",
+    "Link below image": "Link sotto l'immagine",
+    "Text below image": "Testo sotto l'immagine",
+    "As caption": "Come didascalia",
+    "Support": "Supporto",
+    "Enjoying this plugin?": "Ti piace questo plugin?",
+    "Searching for orphaned attachments...": "Ricerca allegati orfani...",
+    "Searching": "Ricerca",
+    "Download this image": "Scarica questa immagine",
+    "Convert HTML to Markdown": "Converti HTML in Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Converti il contenuto HTML in Markdown prima di elaborare gli allegati. L'intera nota viene convertita prima, poi gli allegati vengono cercati come al solito. Viene mostrata una notifica quando avviene la conversione.",
+    "Note was converted from HTML to Markdown.": "La nota è stata convertita da HTML in Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} allegato/i non è/sono stato/i scaricato/i. Prova ad aggiungere un referer nel campo 'source' del frontmatter.",
+    "Downloading attachments...": "Scaricamento allegati...",
+    "Downloading": "Download",
+};
+
+var pt = {
+    "Show notifications": "Mostrar notificações",
+    "Show notifications when pages were processed.": "Mostrar notificações quando as páginas foram processadas.",
+    "Context menu: download single image": "Menu de contexto: baixar imagem individual",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Mostrar 'Baixar esta imagem' ao clicar com o botão direito em uma imagem remota na Visualização ao Vivo. Baixa apenas essa imagem e substitui o link.",
+    "Disable additional commands": "Desativar comandos adicionais",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Não mostrar comandos adicionais na paleta de comandos. Recarregue o plugin nas configurações para ter efeito (desligar/ligar).",
+    "Automatic processing": "Processamento automático",
+    "Process notes on create/copy/paste.": "Processar notas ao criar/copiar/colar.",
+    "Process images in frontmatter": "Processar imagens no frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Baixar e localizar links de imagens no frontmatter YAML. Quando desativado, o bloco frontmatter permanece intocado (a chave 'source' ainda é usada como referenciador para imagens do corpo).",
+    "Plain paths in frontmatter": "Caminhos simples no frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Escrever caminhos de arquivos simples no frontmatter YAML em vez de links ![[embed]]. Necessário para propriedades de imagem no Bases. Links no corpo não são afetados.",
+    "Automatic processing interval": "Intervalo de processamento automático",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervalo em segundos para atualização de processamento. Leva algum tempo para revelar conteúdo alterado de uma nota aos plugins.",
+    "Number of retries for every single attachment": "Número de tentativas para cada anexo",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Se ocorrer um erro durante o download (rede etc.) tente baixar novamente várias vezes.",
+    "Process all new markdown files": "Processar todos os novos arquivos markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Processar todos os arquivos novos criados/sincronizados na nuvem com extensões correspondentes.",
+    "Process all new attachments": "Processar todos os novos anexos",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "O plugin também moverá todos os anexos da pasta padrão do Obsidian para a pasta do plugin.",
+    "File name template": "Modelo de nome de arquivo",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Modelo para nomes de novos anexos. Variáveis: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Padrão: ${md5}_MD5 (compatível com versões anteriores). Exemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Pasta para salvar novos anexos' para subpastas.",
+    "Use markdown link format with angle brackets ![](<link>)": "Usar formato de link markdown com colchetes angulares ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Forçar uso do formato de link markdown com colchetes angulares em vez de URI codificado ao gerar links.",
+    "Process Canvas files": "Processar arquivos Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Processar imagens no Obsidian Canvas (arquivos .canvas)",
+    "URL exclude regexps": "Expressões regulares para excluir URLs",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Uma por linha: expressões regulares para excluir URLs ao baixar. Exemplos:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Baixar tipos de arquivo desconhecidos",
+    "Download unknown filetypes and save them with .unknown extension.": "Baixar tipos de arquivo desconhecidos e salvá-los com extensão .unknown.",
+    "Compress images (Web Images)": "Comprimir imagens (Imagens Web)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Comprimir todas as imagens baixadas. Pode reduzir o tamanho do arquivo várias vezes, mas também pode afetar o desempenho.",
+    "Compress images (Pasted Images)": "Comprimir imagens (Imagens coladas)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Comprimir todas as imagens coladas. Pode reduzir o tamanho do arquivo várias vezes, mas também pode afetar o desempenho.",
+    "Compression type": "Tipo de compressão",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Selecionar tipo de compressão de imagem. Lembre-se que o formato webp tem limitações de tamanho de imagem.",
+    "Excluded folders": "Pastas excluídas",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Pastas excluídas. Novos arquivos nestas pastas não serão processados automaticamente.",
+    "Image Quality": "Qualidade da imagem",
+    "Image quality selection (30 to 100).": "Seleção de qualidade da imagem (30 a 100).",
+    "File size lower limit in Kb": "Limite inferior de tamanho de arquivo em KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Não baixar arquivos com tamanho menor que este valor. Defina 0 para sem limite.",
+    Exclusions: "Exclusões",
+    "The plugin will not download attachments with these extensions.": "O plugin não baixará anexos com estas extensões.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Não criar pasta de anexos do Obsidian (Para compatibilidade com outros plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "O plugin não criará uma pasta de anexos do Obsidian. Isso pode fazer com que o plugin se comporte incorretamente.",
+    "Preserve link captions": "Preservar legendas de links",
+    "Add media links captions to converted tags.": "Adicionar legendas de links de mídia a tags convertidas.",
+    "Include pattern": "Padrão de inclusão",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Incluir apenas arquivos com extensões correspondentes a este padrão. Exemplo: md|canvas",
+    "Remove files completely": "Remover arquivos completamente",
+    "Do not move orphaned files into the garbage can.": "Não mover arquivos órfãos para a lixeira.",
+    "How to write paths in tags": "Como escrever caminhos nas tags",
+    "Select whether to write full paths in tags or not.": "Selecionar se deve escrever caminhos completos nas tags ou não.",
+    "Date format": "Formato de data",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Formato de data para a variável ${date}. Ex. :\n                  | MMMM Do YYYY, h:mm:ss a (20 de março de 2024, 10:54:46) \n                  | dddd  (quarta-feira)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Pasta para salvar novos anexos",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Selecionar onde todos os novos anexos serão salvos.\nVocê pode usar modelos ex. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Mover/excluir/renomear pasta de mídia",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Renomear ou mover esta pasta para a lixeira do Obsidian ou do sistema quando a nota associada for excluída/renomeada/movida. \n                  Esta configuração só tem efeito se o caminho contiver o modelo ${notename} no final\n                  e as opções 'Ao lado da nota na pasta especificada abaixo' / 'Relativo à nota' estiverem selecionadas.\n                  Use esta configuração por sua conta e risco.",
+    "Media folder": "Pasta de mídia",
+    "Folder to keep all downloaded media files.": "Pasta para manter todos os arquivos de mídia baixados.",
+    Debug: "Depuração",
+    "Enable debug output to console.": "Ativar saída de depuração no console.",
+    "Interface settings": "Configurações da interface",
+    "Processing settings": "Configurações de processamento",
+    "Note settings": "Configurações de notas",
+    "Orphaned attachments": "Anexos órfãos",
+    "Media folder settings": "Configurações da pasta de mídia",
+    Troubleshooting: "Solução de problemas",
+    "The value should be a positive integer number between 5 and 3600!": "O valor deve ser um número inteiro positivo entre 5 e 3600!",
+    "The value should be a positive integer number between 1 and 6!": "O valor deve ser um número inteiro positivo entre 1 e 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "O modelo de nome de arquivo não pode conter separadores de caminho. Use 'Pasta para salvar novos anexos' para definir subpastas.",
+    "The value should be a positive integer number between 10 and 100!": "O valor deve ser um número inteiro positivo entre 10 e 100!",
+    "The value should be a positive integer!": "O valor deve ser um número inteiro positivo!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Regex inseguro! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Nome de pasta inseguro! Alguns caracteres são proibidos em alguns sistemas de arquivos.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Caminho completo",
+    "Relative to note": "Relativo à nota",
+    "Only filename": "Apenas nome do arquivo",
+    "Copy Obsidian settings": "Copiar configurações Obsidian",
+    "In the root folder specified below": "Na pasta raiz especificada abaixo",
+    "Next to note in the folder specified below": "Ao lado da nota na pasta especificada abaixo",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Não foi possível copiar/baixar o anexo! Tente adicionar referer no campo 'source' do frontmatter.",
+    "{p} file(s) {p}": "{p} ficheiro(s) {p}",
+    "{p} attachments for note {p}": "{p} anexos para a nota {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter de '{p}' ignorado (erro de análise)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "A pasta de multimédia do Obsidian definida como {p} foi criada pelo plugin. Tente novamente.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "A pasta de multimédia do Obsidian definida como {p} foi alterada para {p}. Pode ser necessário atualizar as definições do plugin.",
+    "Attachment folder was renamed to {p}": "A pasta de anexos foi renomeada para {p}",
+    "Attachment folder {p} was moved to trash can.": "A pasta de anexos {p} foi movida para a lixeira.",
+    "Attachments for '{p}' were processed.": "Os anexos para '{p}' foram processados.",
+    "Cannot get current note! ": "Não foi possível obter a nota atual! ",
+    "Cannot get current note/canvas!": "Não é possível obter a nota/canvas atual!",
+    "Cannot move attachment folder: \r\n{p}": "Não é possível mover a pasta de anexos: \r\n{p}",
+    "Cannot rename.": "Não é possível renomear.",
+    "Image downloaded and linked in '{p}'.": "Imagem baixada e vinculada em '{p}'.",
+    "Media links were found, processing...": "Links de mídia encontrados, processando...",
+    "No orphaned files found!": "Nenhum arquivo órfão encontrado!",
+    "Page '{p}' has been processed, but nothing was changed.": "A página '{p}' foi processada, mas nada mudou.",
+    "Please select a note or click inside selected note in canvas.": "Por favor, selecione uma nota ou clique dentro da nota selecionada no canvas.",
+    "Please, select a note or click inside a note in canvas!": "Por favor, selecione uma nota ou clique dentro de uma nota no canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Imagem remota não encontrada em '{p}' ou já é local.",
+    "Single image download failed: {p}": "Falha no download de imagem única: {p}",
+    "The attachment folder {p} does not exist!": "A pasta de anexos {p} não existe!",
+    "The note was renamed to {p}": "A nota foi renomeada para {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Este comando não pode ser executado na raiz do vault ou em subpasta ao lado da nota!\nPor favor, altere as configurações primeiro!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Este comando requer as configurações 'Ao lado da nota na pasta especificada abaixo' e o padrão '${notename}' no final habilitado, também o caminho não pode conter o padrão ${date}.\nPor favor, altere as configurações primeiro!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "AVISO!\r\nAnexos para \'{p}\' foram processados, mas alguns anexos não foram baixados/substituídos...",
+    "{p} attachments for note {p} were processed.": "{p} anexos para a nota {p} foram processados.",
+    "Buy me a coffee": "Pague-me um café",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Se o Local Images Plus torna seu fluxo de trabalho no Obsidian melhor, considere apoiar seu desenvolvimento. Cada café ajuda a manter este projeto vivo!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Modelo para novos nomes de anexos. Variáveis: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Padrão: ${md5}_MD5 (compatível com versões anteriores). Exemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Pasta para salvar novos anexos' para subpastas.",
+    "Save source URL": "Salvar URL de origem",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Manter a URL original após o processamento. 'Link abaixo da imagem' adiciona uma linha [Fonte](url) abaixo da tag.",
+    "Don't save": "Não salvar",
+    "Link below image": "Link abaixo da imagem",
+    "Text below image": "Texto abaixo da imagem",
+    "As caption": "Como legenda",
+    "Support": "Apoio",
+    "Enjoying this plugin?": "Gostando deste plugin?",
+    "Searching for orphaned attachments...": "Procurando anexos órfãos...",
+    "Searching": "Pesquisa",
+    "Download this image": "Baixar esta imagem",
+    "Convert HTML to Markdown": "Converter HTML para Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Converter conteúdo HTML para Markdown antes de processar anexos. A nota inteira é convertida primeiro, depois os anexos são procurados normalmente. Uma notificação é exibida quando a conversão ocorre.",
+    "Note was converted from HTML to Markdown.": "A nota foi convertida de HTML para Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} anexo(s) não pôde(ram) ser baixado(s). Tente adicionar um referer no campo 'source' do frontmatter.",
+    "Downloading attachments...": "Baixando anexos...",
+    "Downloading": "Baixando",
+};
+
+var ptBR = {
+    "Show notifications": "Exibir notificações",
+    "Show notifications when pages were processed.": "Exibir notificações quando as páginas forem processadas.",
+    "Context menu: download single image": "Menu de contexto: baixar imagem única",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Exibir 'Baixar esta imagem' ao clicar com o botão direito em uma imagem remota na Visualização ao Vivo. Baixa apenas essa imagem e substitui o link.",
+    "Disable additional commands": "Desativar comandos adicionais",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Não exibir comandos adicionais na paleta de comandos. Recarregue o plugin nas configurações para que faça efeito (desligar/ligar).",
+    "Automatic processing": "Processamento automático",
+    "Process notes on create/copy/paste.": "Processar notas ao criar/copiar/colar.",
+    "Process images in frontmatter": "Processar imagens no frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Baixar e localizar links de imagens no frontmatter YAML. Quando desativado, o bloco frontmatter permanece intocado (a chave 'source' ainda é usada como referenciador para imagens do corpo).",
+    "Plain paths in frontmatter": "Caminhos simples no frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Escrever caminhos de arquivos simples no frontmatter YAML em vez de links ![[embed]]. Necessário para propriedades de imagem no Bases. Links no corpo não são afetados.",
+    "Automatic processing interval": "Intervalo de processamento automático",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Intervalo em segundos para atualização do processamento. Leva um tempo para revelar o conteúdo alterado de uma nota aos plugins.",
+    "Number of retries for every single attachment": "Número de tentativas para cada anexo",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Se ocorrer um erro durante o download (rede etc.) tente baixar novamente várias vezes.",
+    "Process all new markdown files": "Processar todos os novos arquivos markdown",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Processar todos os arquivos novos criados/sincronizados na nuvem com extensões correspondentes.",
+    "Process all new attachments": "Processar todos os novos anexos",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "O plugin também moverá todos os anexos da pasta padrão do Obsidian para a pasta do plugin.",
+    "File name template": "Modelo de nome de arquivo",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Modelo para nomes de novos anexos. Variáveis: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Padrão: ${md5}_MD5 (compatível com versões anteriores). Exemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Pasta para salvar novos anexos' para subpastas.",
+    "Use markdown link format with angle brackets ![](<link>)": "Usar formato de link markdown com colchetes angulares ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Forçar uso do formato de link markdown com colchetes angulares em vez de URI codificado ao gerar links.",
+    "Process Canvas files": "Processar arquivos Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Processar imagens no Obsidian Canvas (arquivos .canvas)",
+    "URL exclude regexps": "Expressões regulares para excluir URLs",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Uma por linha: expressões regulares para excluir URLs ao baixar. Exemplos:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Baixar tipos de arquivo desconhecidos",
+    "Download unknown filetypes and save them with .unknown extension.": "Baixar tipos de arquivo desconhecidos e salvá-los com extensão .unknown.",
+    "Compress images (Web Images)": "Comprimir imagens (Imagens da Web)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Comprimir todas as imagens baixadas. Pode reduzir o tamanho do arquivo várias vezes, mas também pode afetar o desempenho.",
+    "Compress images (Pasted Images)": "Comprimir imagens (Imagens coladas)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Comprimir todas as imagens coladas. Pode reduzir o tamanho do arquivo várias vezes, mas também pode afetar o desempenho.",
+    "Compression type": "Tipo de compressão",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Selecionar tipo de compressão de imagem. Lembre-se que o formato webp tem limitações de tamanho de imagem.",
+    "Excluded folders": "Pastas excluídas",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Pastas excluídas. Novos arquivos nestas pastas não serão processados automaticamente.",
+    "Image Quality": "Qualidade da imagem",
+    "Image quality selection (30 to 100).": "Seleção de qualidade da imagem (30 a 100).",
+    "File size lower limit in Kb": "Limite inferior de tamanho de arquivo em KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Não baixar arquivos com tamanho menor que este valor. Defina 0 para sem limite.",
+    Exclusions: "Exclusões",
+    "The plugin will not download attachments with these extensions.": "O plugin não baixará anexos com estas extensões.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Não criar pasta de anexos do Obsidian (Para compatibilidade com outros plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "O plugin não criará uma pasta de anexos do Obsidian. Isso pode fazer com que o plugin se comporte incorretamente.",
+    "Preserve link captions": "Preservar legendas de links",
+    "Add media links captions to converted tags.": "Adicionar legendas de links de mídia a tags convertidas.",
+    "Include pattern": "Padrão de inclusão",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Incluir apenas arquivos com extensões correspondentes a este padrão. Exemplo: md|canvas",
+    "Remove files completely": "Remover arquivos completamente",
+    "Do not move orphaned files into the garbage can.": "Não mover arquivos órfãos para a lixeira.",
+    "How to write paths in tags": "Como escrever caminhos nas tags",
+    "Select whether to write full paths in tags or not.": "Selecionar se deve escrever caminhos completos nas tags ou não.",
+    "Date format": "Formato de data",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Formato de data para a variável ${date}. Ex. :\n                  | MMMM Do YYYY, h:mm:ss a (20 de março de 2024, 10:54:46) \n                  | dddd  (quarta-feira)\n                  | MMM Do YY  (mar 20 24)",
+    "Folder to save new attachments": "Pasta para salvar novos anexos",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Selecionar onde todos os novos anexos serão salvos.\nVocê pode usar modelos ex. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Mover/excluir/renomear pasta de mídia",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Renomear ou mover esta pasta para a lixeira do Obsidian ou do sistema quando a nota associada for excluída/renomeada/movida. \n                  Esta configuração só tem efeito se o caminho contiver o modelo ${notename} no final\n                  e as opções 'Ao lado da nota na pasta especificada abaixo' / 'Relativo à nota' estiverem selecionadas.\n                  Use esta configuração por sua conta e risco.",
+    "Media folder": "Pasta de mídia",
+    "Folder to keep all downloaded media files.": "Pasta para manter todos os arquivos de mídia baixados.",
+    Debug: "Depuração",
+    "Enable debug output to console.": "Ativar saída de depuração no console.",
+    "Interface settings": "Configurações da interface",
+    "Processing settings": "Configurações de processamento",
+    "Note settings": "Configurações de notas",
+    "Orphaned attachments": "Anexos órfãos",
+    "Media folder settings": "Configurações da pasta de mídia",
+    Troubleshooting: "Solução de problemas",
+    "The value should be a positive integer number between 5 and 3600!": "O valor deve ser um número inteiro positivo entre 5 e 3600!",
+    "The value should be a positive integer number between 1 and 6!": "O valor deve ser um número inteiro positivo entre 1 e 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "O modelo de nome de arquivo não pode conter separadores de caminho. Use 'Pasta para salvar novos anexos' para definir subpastas.",
+    "The value should be a positive integer number between 10 and 100!": "O valor deve ser um número inteiro positivo entre 10 e 100!",
+    "The value should be a positive integer!": "O valor deve ser um número inteiro positivo!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Regex inseguro! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Nome de pasta inseguro! Alguns caracteres são proibidos em alguns sistemas de arquivos.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Caminho completo",
+    "Relative to note": "Relativo à nota",
+    "Only filename": "Apenas nome do arquivo",
+    "Copy Obsidian settings": "Copiar configurações Obsidian",
+    "In the root folder specified below": "Na pasta raiz especificada abaixo",
+    "Next to note in the folder specified below": "Ao lado da nota na pasta especificada abaixo",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Não foi possível copiar/baixar o anexo! Tente adicionar referer no campo 'source' do frontmatter.",
+    "{p} file(s) {p}": "{p} arquivo(s) {p}",
+    "{p} attachments for note {p}": "{p} anexos para a nota {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter de '{p}' ignorado (erro de parse)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "A pasta de mídia do Obsidian definida como {p} foi criada pelo plugin. Tente novamente.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "A pasta de mídia do Obsidian definida como {p} foi alterada para {p}. Pode ser necessário atualizar as configurações do plugin.",
+    "Attachment folder was renamed to {p}": "A pasta de anexos foi renomeada para {p}",
+    "Attachment folder {p} was moved to trash can.": "A pasta de anexos {p} foi movida para a lixeira.",
+    "Attachments for '{p}' were processed.": "Os anexos para '{p}' foram processados.",
+    "Cannot get current note! ": "Não foi possível obter a nota atual! ",
+    "Cannot get current note/canvas!": "Não é possível obter a nota/canvas atual!",
+    "Cannot move attachment folder: \r\n{p}": "Não é possível mover a pasta de anexos: \r\n{p}",
+    "Cannot rename.": "Não é possível renomear.",
+    "Image downloaded and linked in '{p}'.": "Imagem baixada e vinculada em '{p}'.",
+    "Media links were found, processing...": "Links de mídia encontrados, processando...",
+    "No orphaned files found!": "Nenhum arquivo órfão encontrado!",
+    "Page '{p}' has been processed, but nothing was changed.": "A página '{p}' foi processada, mas nada mudou.",
+    "Please select a note or click inside selected note in canvas.": "Por favor, selecione uma nota ou clique dentro da nota selecionada no canvas.",
+    "Please, select a note or click inside a note in canvas!": "Por favor, selecione uma nota ou clique dentro de uma nota no canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Imagem remota não encontrada em '{p}' ou já é local.",
+    "Single image download failed: {p}": "Falha no download de imagem única: {p}",
+    "The attachment folder {p} does not exist!": "A pasta de anexos {p} não existe!",
+    "The note was renamed to {p}": "A nota foi renomeada para {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Este comando não pode ser executado na raiz do vault ou em subpasta ao lado da nota!\nPor favor, altere as configurações primeiro!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Este comando requer as configurações 'Ao lado da nota na pasta especificada abaixo' e o padrão '${notename}' no final habilitado, também o caminho não pode conter o padrão ${date}.\nPor favor, altere as configurações primeiro!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "AVISO!\r\nAnexos para \'{p}\' foram processados, mas alguns anexos não foram baixados/substituídos...",
+    "{p} attachments for note {p} were processed.": "{p} anexos para a nota {p} foram processados.",
+    "Buy me a coffee": "Pague-me um café",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Se o Local Images Plus torna seu fluxo de trabalho no Obsidian melhor, considere apoiar seu desenvolvimento. Cada café ajuda a manter este projeto vivo!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Modelo para novos nomes de anexos. Variáveis: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Padrão: ${md5}_MD5 (compatível com versões anteriores). Exemplos: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Pasta para salvar novos anexos' para subpastas.",
+    "Save source URL": "Salvar URL de origem",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Manter a URL original após o processamento. 'Link abaixo da imagem' adiciona uma linha [Fonte](url) abaixo da tag.",
+    "Don't save": "Não salvar",
+    "Link below image": "Link abaixo da imagem",
+    "Text below image": "Texto abaixo da imagem",
+    "As caption": "Como legenda",
+    "Support": "Apoio",
+    "Enjoying this plugin?": "Gostando deste plugin?",
+    "Searching for orphaned attachments...": "Procurando anexos órfãos...",
+    "Searching": "Pesquisa",
+    "Download this image": "Baixar esta imagem",
+    "Convert HTML to Markdown": "Converter HTML para Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Converter conteúdo HTML para Markdown antes de processar anexos. A nota inteira é convertida primeiro, depois os anexos são procurados normalmente. Uma notificação é exibida quando a conversão ocorre.",
+    "Note was converted from HTML to Markdown.": "A nota foi convertida de HTML para Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} anexo(s) não pôde(ram) ser baixado(s). Tente adicionar um referer no campo 'source' do frontmatter.",
+    "Downloading attachments...": "Baixando anexos...",
+    "Downloading": "Baixando",
+};
+
+var ja = {
+    "Show notifications": "通知を表示",
+    "Show notifications when pages were processed.": "ページが処理されたときに通知を表示します。",
+    "Context menu: download single image": "コンテキストメニュー: 単一画像をダウンロード",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "ライブプレビューでリモート画像を右クリックしたときに「この画像をダウンロード」を表示します。その画像のみをダウンロードし、リンクを置き換えます。",
+    "Disable additional commands": "追加コマンドを無効化",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "コマンドパレットに追加コマンドを表示しません。設定でプラグインをリロードして有効にしてください（オフ/オン）。",
+    "Automatic processing": "自動処理",
+    "Process notes on create/copy/paste.": "ノートの作成/コピー/貼り付け時に処理します。",
+    "Process images in frontmatter": "フロントマターの画像を処理",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "YAMLフロントマター内の画像リンクをダウンロードしてローカル化します。無効にするとフロントマターブロックはそのままになります（「source」キーは本文画像のリファラーとして使用されます）。",
+    "Plain paths in frontmatter": "フロントマターでプレーンパスを使用",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "YAMLフロントマターに![[embed]]リンクの代わりにプレーンなファイルパスを書き込みます。Basesの画像プロパティに必要です。本文のリンクには影響しません。",
+    "Automatic processing interval": "自動処理間隔",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "処理更新の間隔（秒）。プラグインに変更されたノートの内容が反映されるまで時間がかかります。",
+    "Number of retries for every single attachment": "各添付ファイルのリトライ回数",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "ダウンロード中にエラーが発生した場合（ネットワークなど）、再ダウンロードを複数回試みます。",
+    "Process all new markdown files": "すべての新しいMarkdownファイルを処理",
+    "Process all new created/cloud-synced files with corresponding extensions.": "対応する拡張子を持つすべての新規作成/クラウド同期ファイルを処理します。",
+    "Process all new attachments": "すべての新しい添付ファイルを処理",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "プラグインはObsidianのデフォルトフォルダからプラグインフォルダへすべての添付ファイルを移動します。",
+    "File name template": "ファイル名テンプレート",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "新しい添付ファイル名のテンプレート。変数: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. デフォルト: ${md5}_MD5 (下位互換)。例: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. 「新しい添付ファイルを保存するフォルダ」でサブフォルダを指定。",
+    "Use markdown link format with angle brackets ![](<link>)": "山括弧付きMarkdownリンク形式を使用 ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "リンク生成時にエンコード済みURIの代わりに山括弧付きMarkdownリンク形式を強制使用します。",
+    "Process Canvas files": "Canvasファイルを処理",
+    "Process images in Obsidian Canvas (.canvas files)": "Obsidian Canvas(.canvasファイル)内の画像を処理",
+    "URL exclude regexps": "URL除外正規表現",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "1行に1つ: ダウンロード時に除外するURLの正規表現。例:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "未知のファイルタイプをダウンロード",
+    "Download unknown filetypes and save them with .unknown extension.": "未知のファイルタイプをダウンロードし、.unknown拡張子で保存します。",
+    "Compress images (Web Images)": "画像を圧縮 (Web画像)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "ダウンロードしたすべての画像を圧縮。ファイルサイズを数倍削減できますが、パフォーマンスに影響する可能性があります。",
+    "Compress images (Pasted Images)": "画像を圧縮 (貼り付け画像)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "貼り付けたすべての画像を圧縮。ファイルサイズを数倍削減できますが、パフォーマンスに影響する可能性があります。",
+    "Compression type": "圧縮タイプ",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "画像圧縮タイプを選択。WebP形式には画像サイズの制限があることに注意してください。",
+    "Excluded folders": "除外フォルダ",
+    "Excluded folders. New files in these folders will not be processed automatically.": "除外フォルダ。これらのフォルダ内の新しいファイルは自動的に処理されません。",
+    "Image Quality": "画質",
+    "Image quality selection (30 to 100).": "画質選択 (30〜100)。",
+    "File size lower limit in Kb": "ファイルサイズ下限 (KB)",
+    "Do not download files with size less than this value. Set 0 for no limit.": "この値より小さいファイルはダウンロードしません。制限なしにするには0を設定。",
+    Exclusions: "除外",
+    "The plugin will not download attachments with these extensions.": "プラグインはこれらの拡張子を持つ添付ファイルをダウンロードしません。",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Obsidian添付フォルダを作成しない (他プラグインとの互換性のため)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "プラグインはObsidian添付フォルダを作成しません。これによりプラグインが正しく動作しない可能性があります。",
+    "Preserve link captions": "リンクのキャプションを保持",
+    "Add media links captions to converted tags.": "メディアリンクのキャプションを変換されたタグに追加します。",
+    "Include pattern": "含めるパターン",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "このパターンに一致する拡張子のファイルのみを含めます。例: md|canvas",
+    "Remove files completely": "ファイルを完全に削除",
+    "Do not move orphaned files into the garbage can.": "孤立したファイルをゴミ箱に移動しません。",
+    "How to write paths in tags": "タグへのパスの書き方",
+    "Select whether to write full paths in tags or not.": "タグにフルパスを書き込むかどうかを選択します。",
+    "Date format": "日付フォーマット",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "${date}変数の日付フォーマット。例:\n                  | MMMM Do YYYY, h:mm:ss a (2024年3月20日, 10:54:46) \n                  | dddd  (水曜日)\n                  | MMM Do YY  (3月 20 24)",
+    "Folder to save new attachments": "新しい添付ファイルを保存するフォルダ",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "すべての新しい添付ファイルを保存する場所を選択。\nテンプレート使用例: _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "メディアフォルダを移動/削除/リネーム",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "関連ノートが削除/リネーム/移動されたとき、このフォルダをObsidianまたはシステムのゴミ箱にリネーム/移動します。\n                  この設定はパスの末尾に${notename}テンプレートが含まれ、\n                  「下記指定フォルダ内でノートの隣」/「ノートからの相対」が選択されている場合のみ有効です。\n                  自己責任で使用してください。",
+    "Media folder": "メディアフォルダ",
+    "Folder to keep all downloaded media files.": "ダウンロードしたすべてのメディアファイルを保存するフォルダ。",
+    Debug: "デバッグ",
+    "Enable debug output to console.": "コンソールへのデバッグ出力を有効化。",
+    "Interface settings": "インターフェース設定",
+    "Processing settings": "処理設定",
+    "Note settings": "ノート設定",
+    "Orphaned attachments": "孤立した添付ファイル",
+    "Media folder settings": "メディアフォルダ設定",
+    Troubleshooting: "トラブルシューティング",
+    "The value should be a positive integer number between 5 and 3600!": "値は5から3600の間の正の整数でなければなりません！",
+    "The value should be a positive integer number between 1 and 6!": "値は1から6の間の正の整数でなければなりません！",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "ファイル名テンプレートにパス区切り文字を含めることはできません。サブフォルダを設定するには「新しい添付ファイルを保存するフォルダ」を使用してください。",
+    "The value should be a positive integer number between 10 and 100!": "値は10から100の間の正の整数でなければなりません！",
+    "The value should be a positive integer!": "値は正の整数でなければなりません！",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "安全でない正規表現！ https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "安全でないフォルダ名！一部の文字は特定のファイルシステムで禁止されています。",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "フルパス",
+    "Relative to note": "ノートからの相対パス",
+    "Only filename": "ファイル名のみ",
+    "Copy Obsidian settings": "Obsidian設定をコピー",
+    "In the root folder specified below": "下記指定のルートフォルダ内",
+    "Next to note in the folder specified below": "下記指定フォルダ内でノートの隣",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "添付ファイルをコピー/ダウンロードできません！frontmatterの'source'フィールドにrefererを追加してみてください。",
+    "{p} file(s) {p}": "{p}ファイル {p}",
+    "{p} attachments for note {p}": "ノート {p} の添付ファイル {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "'{p}' のフロントマターをスキップしました（解析エラー）",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Obsidianメディアフォルダが{p}に設定され、プラグインによって作成されました。もう一度お試しください。",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Obsidianメディアフォルダが{p}から{p}に変更されました。プラグイン設定の更新が必要な場合があります。",
+    "Attachment folder was renamed to {p}": "添付ファイルフォルダが {p} にリネームされました",
+    "Attachment folder {p} was moved to trash can.": "添付ファイルフォルダ {p} がゴミ箱に移動されました。",
+    "Attachments for '{p}' were processed.": "'{p}' の添付ファイルが処理されました。",
+    "Cannot get current note! ": "現在のノートを取得できません! ",
+    "Cannot get current note/canvas!": "現在のノート/canvasを取得できません!",
+    "Cannot move attachment folder: \r\n{p}": "添付ファイルフォルダを移動できません: \r\n{p}",
+    "Cannot rename.": "リネームできません。",
+    "Image downloaded and linked in '{p}'.": "画像がダウンロードされ '{p}' にリンクされました。",
+    "Media links were found, processing...": "メディアリンクが見つかりました、処理中...",
+    "No orphaned files found!": "孤立ファイルが見つかりません!",
+    "Page '{p}' has been processed, but nothing was changed.": "ページ '{p}' が処理されましたが、何も変更されませんでした。",
+    "Please select a note or click inside selected note in canvas.": "ノートを選択するか、キャンバスで選択したノート内をクリックしてください。",
+    "Please, select a note or click inside a note in canvas!": "ノートを選択するか、キャンバスでノート内をクリックしてください!",
+    "Remote image not found in '{p}' or it is already local.": "'{p}' でリモート画像が見つからないか、既にローカルです。",
+    "Single image download failed: {p}": "単一画像のダウンロードに失敗: {p}",
+    "The attachment folder {p} does not exist!": "添付ファイルフォルダ {p} が存在しません!",
+    "The note was renamed to {p}": "ノートが {p} にリネームされました",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "このコマンドは Vault のルートまたはノート隣のサブフォルダでは実行できません!\nまず設定を変更してください!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "このコマンドは、下記指定フォルダの 'ノートの隣' 設定と末尾の '${notename}' パターンが有効で、パスに ${date} パターンを含まないことが必要です。\nまず設定を変更してください!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "警告!\r\n\'{p}\' の添付ファイルが処理されましたが、一部の添付ファイルがダウンロード/置換されませんでした...",
+    "{p} attachments for note {p} were processed.": "ノート {p} の {p} 個の添付ファイルが処理されました。",
+    "Buy me a coffee": "コーヒーを奢る",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Local Images PlusがObsidianのワークフローを改善しているなら、開発をサポートしてください。一杯のコーヒーがこのプロジェクトの活力になります！",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "新しい添付ファイル名のテンプレート。変数: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. デフォルト: ${md5}_MD5（後方互換性）。例: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. サブフォルダーには「新しい添付ファイルの保存フォルダー」を使用してください。",
+    "Save source URL": "ソースURLを保存",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "処理後に元のURLを保持します。「画像の下にリンク」はタグの下に[ソース](url)行を追加します。",
+    "Don't save": "保存しない",
+    "Link below image": "画像の下にリンク",
+    "Text below image": "画像の下にテキスト",
+    "As caption": "キャプションとして",
+    "Support": "サポート",
+    "Enjoying this plugin?": "このプラグインは気に入っていますか？",
+    "Searching for orphaned attachments...": "孤立した添付ファイルを検索中...",
+    "Searching": "検索",
+    "Download this image": "この画像をダウンロード",
+    "Convert HTML to Markdown": "HTMLをMarkdownに変換",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "添付ファイルを処理する前にHTMLコンテンツをMarkdownに変換します。まずノート全体が変換され、その後いつものように添付ファイルが検索されます。変換時には通知が表示されます。",
+    "Note was converted from HTML to Markdown.": "ノートがHTMLからMarkdownに変換されました。",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} 件の添付ファイルをダウンロードできませんでした。frontmatter の 'source' フィールドにリファラーを追加してみてください。",
+    "Downloading attachments...": "添付ファイルをダウンロード中...",
+    "Downloading": "ダウンロード",
+};
+
+var ko = {
+    "Show notifications": "알림 표시",
+    "Show notifications when pages were processed.": "페이지가 처리될 때 알림을 표시합니다.",
+    "Context menu: download single image": "컨텍스트 메뉴: 단일 이미지 다운로드",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "라이브 미리보기에서 원격 이미지를 우클릭할 때 '이 이미지 다운로드'를 표시합니다. 해당 이미지만 다운로드하고 링크를 대체합니다.",
+    "Disable additional commands": "추가 명령 비활성화",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "명령 팔레트에 추가 명령을 표시하지 않습니다. 설정에서 플러그인을 다시 로드하여 적용하세요 (끄기/켜기).",
+    "Automatic processing": "자동 처리",
+    "Process notes on create/copy/paste.": "생성/복사/붙여넣기 시 노트를 처리합니다.",
+    "Process images in frontmatter": "프론트매터의 이미지 처리",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "YAML 프론트매터의 이미지 링크를 다운로드하고 로컬화합니다. 비활성화 시 프론트매터 블록은 그대로 유지됩니다 ('source' 키는 본문 이미지의 참조자로 계속 사용됨).",
+    "Plain paths in frontmatter": "프론트매터에서 일반 경로 사용",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "YAML 프론트매터에 ![[embed]] 링크 대신 일반 파일 경로를 기록합니다. Bases의 이미지 속성에 필요합니다. 본문 링크는 영향을 받지 않습니다.",
+    "Automatic processing interval": "자동 처리 간격",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "처리 업데이트 간격(초). 플러그인에 변경된 노트 내용이 드러나는 데 시간이 걸립니다.",
+    "Number of retries for every single attachment": "각 첨부파일별 재시도 횟수",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "다운로드 중 오류 발생 시(네트워크 등) 여러 번 재다운로드를 시도합니다.",
+    "Process all new markdown files": "모든 새 마크다운 파일 처리",
+    "Process all new created/cloud-synced files with corresponding extensions.": "해당 확장자를 가진 모든 새로 생성/클라우드 동기화된 파일을 처리합니다.",
+    "Process all new attachments": "모든 새 첨부파일 처리",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "플러그인은 모든 첨부파일을 Obsidian 기본 폴더에서 플러그인 폴더로 이동시킵니다.",
+    "File name template": "파일명 템플릿",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "새 첨부파일 이름 템플릿. 변수: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. 기본값: ${md5}_MD5 (하위 호환). 예: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. '새 첨부파일 저장 폴더'로 하위 폴더 지정.",
+    "Use markdown link format with angle brackets ![](<link>)": "꺾쇠 괄호가 있는 마크다운 링크 형식 사용 ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "링크 생성 시 인코딩된 URI 대신 꺾쇠 괄호가 있는 마크다운 링크 형식을 강제 사용합니다.",
+    "Process Canvas files": "Canvas 파일 처리",
+    "Process images in Obsidian Canvas (.canvas files)": "Obsidian Canvas(.canvas 파일)의 이미지 처리",
+    "URL exclude regexps": "URL 제외 정규식",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "줄당 하나: 다운로드 시 제외할 URL 정규식. 예:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "알 수 없는 파일 타입 다운로드",
+    "Download unknown filetypes and save them with .unknown extension.": "알 수 없는 파일 타입을 다운로드하고 .unknown 확장자로 저장합니다.",
+    "Compress images (Web Images)": "이미지 압축 (웹 이미지)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "다운로드한 모든 이미지 압축. 파일 크기를 여러 배 줄일 수 있지만 성능에 영향을 줄 수 있습니다.",
+    "Compress images (Pasted Images)": "이미지 압축 (붙여넣기 이미지)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "붙여넣은 모든 이미지 압축. 파일 크기를 여러 배 줄일 수 있지만 성능에 영향을 줄 수 있습니다.",
+    "Compression type": "압축 유형",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "이미지 압축 유형 선택. WebP 형식은 이미지 크기 제한이 있음을 유의하세요.",
+    "Excluded folders": "제외 폴더",
+    "Excluded folders. New files in these folders will not be processed automatically.": "제외 폴더. 이 폴더의 새 파일은 자동으로 처리되지 않습니다.",
+    "Image Quality": "이미지 품질",
+    "Image quality selection (30 to 100).": "이미지 품질 선택 (30~100).",
+    "File size lower limit in Kb": "파일 크기 하한 (KB)",
+    "Do not download files with size less than this value. Set 0 for no limit.": "이 값보다 작은 파일은 다운로드하지 않습니다. 제한 없음은 0으로 설정.",
+    Exclusions: "제외 항목",
+    "The plugin will not download attachments with these extensions.": "플러그인은 이 확장자를 가진 첨부파일을 다운로드하지 않습니다.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Obsidian 첨부 폴더 생성 안 함 (다른 플러그인과의 호환성 위해)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "플러그인이 Obsidian 첨부 폴더를 생성하지 않습니다. 이로 인해 플러그인이 잘못 동작할 수 있습니다.",
+    "Preserve link captions": "링크 캡션 유지",
+    "Add media links captions to converted tags.": "미디어 링크 캡션을 변환된 태그에 추가합니다.",
+    "Include pattern": "포함 패턴",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "이 패턴과 일치하는 확장자만 가진 파일 포함. 예: md|canvas",
+    "Remove files completely": "파일 완전 삭제",
+    "Do not move orphaned files into the garbage can.": "고아 파일을 휴지통으로 이동하지 않습니다.",
+    "How to write paths in tags": "태그에 경로 쓰는 방법",
+    "Select whether to write full paths in tags or not.": "태그에 전체 경로를 쓸지 여부 선택.",
+    "Date format": "날짜 형식",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "${date} 변수의 날짜 형식. 예:\n                  | MMMM Do YYYY, h:mm:ss a (2024년 3월 20일, 오전 10:54:46) \n                  | dddd  (수요일)\n                  | MMM Do YY  (3월 20 24)",
+    "Folder to save new attachments": "새 첨부파일 저장 폴더",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "모든 새 첨부파일이 저장될 위치 선택.\n템플릿 사용 예: _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "미디어 폴더 이동/삭제/이름변경",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "연결된 노트가 삭제/이름변경/이동될 때 이 폴더를 Obsidian 또는 시스템 휴지통으로 이름변경/이동합니다.\n                  이 설정은 경로 끝에 ${notename} 템플릿이 있고\n                  '아래 지정된 폴더에서 노트 옆' / '노트 상대' 옵션이 선택된 경우에만 적용됩니다.\n                  본인 책임 하에 사용하세요.",
+    "Media folder": "미디어 폴더",
+    "Folder to keep all downloaded media files.": "다운로드한 모든 미디어 파일을 보관할 폴더.",
+    Debug: "디버그",
+    "Enable debug output to console.": "콘솔에 디버그 출력 활성화.",
+    "Interface settings": "인터페이스 설정",
+    "Processing settings": "처리 설정",
+    "Note settings": "노트 설정",
+    "Orphaned attachments": "고아 첨부파일",
+    "Media folder settings": "미디어 폴더 설정",
+    Troubleshooting: "문제 해결",
+    "The value should be a positive integer number between 5 and 3600!": "값은 5에서 3600 사이의 양의 정수여야 합니다!",
+    "The value should be a positive integer number between 1 and 6!": "값은 1에서 6 사이의 양의 정수여야 합니다!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "파일명 템플릿에 경로 구분자를 포함할 수 없습니다. 하위 폴더를 설정하려면 '새 첨부파일 저장 폴더'를 사용하세요.",
+    "The value should be a positive integer number between 10 and 100!": "값은 10에서 100 사이의 양의 정수여야 합니다!",
+    "The value should be a positive integer!": "값은 양의 정수여야 합니다!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "안전하지 않은 정규식! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "안전하지 않은 폴더명! 일부 문자는 특정 파일 시스템에서 금지되어 있습니다.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "전체 경로",
+    "Relative to note": "노트 상대 경로",
+    "Only filename": "파일명만",
+    "Copy Obsidian settings": "Obsidian 설정 복사",
+    "In the root folder specified below": "아래 지정된 루트 폴더에",
+    "Next to note in the folder specified below": "아래 지정된 폴더에서 노트 옆",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "첨부 파일을 복사/다운로드할 수 없습니다! frontmatter의 'source' 필드에 referer를 추가해 보세요.",
+    "{p} file(s) {p}": "{p}개 파일 {p}",
+    "{p} attachments for note {p}": "{p}개의 첨부파일 ({p})",
+    "Frontmatter of '{p}' skipped (parse error)": "'{p}'의 frontmatter 건너뜀 (구문 분석 오류)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Obsidian 미디어 폴더가 {p}로 설정되었으며 플러그인에 의해 생성되었습니다. 다시 시도하세요.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Obsidian 미디어 폴더가 {p}에서 {p}로 변경되었습니다. 플러그인 설정을 업데이트해야 할 수 있습니다.",
+    "Attachment folder was renamed to {p}": "첨부 파일 폴더가 {p}(으)로 이름이 변경되었습니다",
+    "Attachment folder {p} was moved to trash can.": "첨부 파일 폴더 {p}가 휴지통으로 이동되었습니다.",
+    "Attachments for '{p}' were processed.": "'{p}'의 첨부 파일이 처리되었습니다.",
+    "Cannot get current note! ": "현재 노트를 가져올 수 없습니다! ",
+    "Cannot get current note/canvas!": "현재 노트/canvas를 가져올 수 없습니다!",
+    "Cannot move attachment folder: \r\n{p}": "첨부 파일 폴더를 이동할 수 없습니다: \r\n{p}",
+    "Cannot rename.": "이름 변경 불가.",
+    "Image downloaded and linked in '{p}'.": "이미지가 다운로드되어 '{p}'에 연결되었습니다.",
+    "Media links were found, processing...": "미디어 링크가 발견됨, 처리 중...",
+    "No orphaned files found!": "고아 파일을 찾을 수 없음!",
+    "Page '{p}' has been processed, but nothing was changed.": "페이지 '{p}'가 처리되었으나 변경된 것이 없습니다.",
+    "Please select a note or click inside selected note in canvas.": "노트를 선택하거나 캔버스에서 선택한 노트 안을 클릭하세요.",
+    "Please, select a note or click inside a note in canvas!": "노트를 선택하거나 캔버스에서 노트 안을 클릭하세요!",
+    "Remote image not found in '{p}' or it is already local.": "'{p}'에서 원격 이미지를 찾을 수 없거나 이미 로컬에 있습니다.",
+    "Single image download failed: {p}": "단일 이미지 다운로드 실패: {p}",
+    "The attachment folder {p} does not exist!": "첨부 파일 폴더 {p}가 존재하지 않습니다!",
+    "The note was renamed to {p}": "노트가 {p}(으)로 이름이 변경되었습니다",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "이 명령은 볼트의 루트 또는 노트 옆의 하위 폴더에서 실행할 수 없습니다!\n먼저 설정을 변경하세요!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "이 명령은 아래 지정된 폴더의 '노트 옆' 설정과 끝에 '${notename}' 패턴이 활성화되어야 하며, 경로에 ${date} 패턴이 포함될 수 없습니다.\n먼저 설정을 변경하세요!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "경고!\r\n\'{p}\'의 첨부 파일이 처리되었으나 일부 첨부 파일이 다운로드/교체되지 않았습니다...",
+    "{p} attachments for note {p} were processed.": "노트 {p}의 {p}개 첨부 파일이 처리되었습니다.",
+    "Buy me a coffee": "커피 한 잔 사주세요",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Local Images Plus가 Obsidian 워크플로우를 개선하고 있다면 개발을 지원해 주세요. 커피 한 잔이 이 프로젝트를 살아 있게 합니다!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "새 첨부 파일 이름 템플릿. 변수: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. 기본값: ${md5}_MD5 (하위 호환성). 예시: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. 하위 폴더에는 '새 첨부 파일 저장 폴더'를 사용하세요.",
+    "Save source URL": "소스 URL 저장",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "처리 후 원래 URL을 유지합니다. '이미지 아래 링크'는 태그 아래에 [소스](url) 줄을 추가합니다.",
+    "Don't save": "저장 안 함",
+    "Link below image": "이미지 아래 링크",
+    "Text below image": "이미지 아래 텍스트",
+    "As caption": "캡션으로",
+    "Support": "지원",
+    "Enjoying this plugin?": "이 플러그인이 마음에 드시나요?",
+    "Searching for orphaned attachments...": "고아 첨부 파일 검색 중...",
+    "Searching": "검색",
+    "Download this image": "이 이미지 다운로드",
+    "Convert HTML to Markdown": "HTML을 Markdown으로 변환",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "첨부 파일을 처리하기 전에 HTML 콘텐츠를 Markdown으로 변환합니다. 먼저 노트 전체가 변환된 다음 첨부 파일이 평소처럼 검색됩니다. 변환 시 알림이 표시됩니다.",
+    "Note was converted from HTML to Markdown.": "노트가 HTML에서 Markdown으로 변환되었습니다.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p}개의 첨부 파일을 다운로드할 수 없습니다. frontmatter의 'source' 필드에 referer를 추가해 보세요.",
+    "Downloading attachments...": "첨부 파일 다운로드 중...",
+    "Downloading": "다운로드",
+};
+
+var zh = {
+    "Show notifications": "显示通知",
+    "Show notifications when pages were processed.": "页面处理完成时显示通知。",
+    "Context menu: download single image": "右键菜单: 下载单张图片",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "在实时预览中右键点击远程图片时显示'下载此图片'。仅下载该图片并替换其链接。",
+    "Disable additional commands": "禁用额外命令",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "在命令面板中不显示额外命令。在设置中重新加载插件以生效（关闭/开启）。",
+    "Automatic processing": "自动处理",
+    "Process notes on create/copy/paste.": "创建/复制/粘贴时处理笔记。",
+    "Process images in frontmatter": "处理 Frontmatter 中的图片",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "下载并本地化 YAML frontmatter 中的图片链接。禁用时 frontmatter 块保持不变（'source' 键仍用作正文图片的引用来源）。",
+    "Plain paths in frontmatter": "Frontmatter 中使用纯文件路径",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "在 YAML frontmatter 中写入纯文件路径而非 ![[embed]] 链接。Bases 图片属性需要此功能。正文链接不受影响。",
+    "Automatic processing interval": "自动处理间隔",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "处理更新的间隔（秒）。插件需要一些时间来检测笔记的变更内容。",
+    "Number of retries for every single attachment": "每个附件的重试次数",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "如果下载过程中发生错误（网络等），尝试重新下载多次。",
+    "Process all new markdown files": "处理所有新的 Markdown 文件",
+    "Process all new created/cloud-synced files with corresponding extensions.": "处理所有新建/云同步的、具有对应扩展名的文件。",
+    "Process all new attachments": "处理所有新附件",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "插件也会将所有附件从 Obsidian 默认文件夹移动到插件文件夹。",
+    "File name template": "文件名模板",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "新附件名称模板。变量：${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}。默认：${md5}_MD5（向后兼容）。示例：${originalname}, ${notename}-${originalname}, ${date}-${md5:8}。使用'保存新附件的文件夹'设置子文件夹。",
+    "Use markdown link format with angle brackets ![](<link>)": "使用带尖括号的 Markdown 链接格式 ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "生成链接时强制使用带尖括号的 Markdown 链接格式，而不是编码的 URI。",
+    "Process Canvas files": "处理 Canvas 文件",
+    "Process images in Obsidian Canvas (.canvas files)": "处理 Obsidian Canvas (.canvas 文件) 中的图片",
+    "URL exclude regexps": "URL 排除正则表达式",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "每行一个：下载时排除 URL 的正则表达式。示例：\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "下载未知文件类型",
+    "Download unknown filetypes and save them with .unknown extension.": "下载未知文件类型并以 .unknown 扩展名保存。",
+    "Compress images (Web Images)": "压缩图片 (网络图片)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "压缩所有下载的图片。可将文件大小减少数倍，但也可能影响性能。",
+    "Compress images (Pasted Images)": "压缩图片 (粘贴图片)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "压缩所有粘贴的图片。可将文件大小减少数倍，但也可能影响性能。",
+    "Compression type": "压缩类型",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "选择图片压缩类型。请注意 WebP 格式有图片尺寸限制。",
+    "Excluded folders": "排除文件夹",
+    "Excluded folders. New files in these folders will not be processed automatically.": "排除文件夹。这些文件夹中的新文件不会被自动处理。",
+    "Image Quality": "图片质量",
+    "Image quality selection (30 to 100).": "图片质量选择 (30 到 100)。",
+    "File size lower limit in Kb": "文件大小下限 (KB)",
+    "Do not download files with size less than this value. Set 0 for no limit.": "不下载小于此值的文件。设为 0 表示无限制。",
+    Exclusions: "排除项",
+    "The plugin will not download attachments with these extensions.": "插件不会下载这些扩展名的附件。",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "不创建 Obsidian 附件文件夹（为与其他插件兼容）",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "插件不会创建 Obsidian 附件文件夹。这可能导致插件行为异常。",
+    "Preserve link captions": "保留链接标题",
+    "Add media links captions to converted tags.": "将媒体链接标题添加到转换后的标签。",
+    "Include pattern": "包含模式",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "仅包含扩展名匹配此模式的文件。示例：md|canvas",
+    "Remove files completely": "完全删除文件",
+    "Do not move orphaned files into the garbage can.": "不将孤立文件移入回收站。",
+    "How to write paths in tags": "标签中路径的写法",
+    "Select whether to write full paths in tags or not.": "选择是否在标签中写入完整路径。",
+    "Date format": "日期格式",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "${date} 变量的日期格式。例如：\n                  | MMMM Do YYYY, h:mm:ss a (2024年3月20日, 10:54:46) \n                  | dddd  (星期三)\n                  | MMM Do YY  (3月 20 24)",
+    "Folder to save new attachments": "保存新附件的文件夹",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "选择所有新附件的保存位置。\n可使用模板，如 _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "移动/删除/重命名媒体文件夹",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "当关联笔记被删除/重命名/移动时，重命名或移动此文件夹到 Obsidian 或系统回收站。\n                  此设置仅在路径以 ${notename} 模板结尾\n                  且选中'下方指定文件夹中紧邻笔记' / '相对于笔记'选项时生效。\n                  自担风险使用。",
+    "Media folder": "媒体文件夹",
+    "Folder to keep all downloaded media files.": "保存所有下载媒体文件的文件夹。",
+    Debug: "调试",
+    "Enable debug output to console.": "启用控制台调试输出。",
+    "Interface settings": "界面设置",
+    "Processing settings": "处理设置",
+    "Note settings": "笔记设置",
+    "Orphaned attachments": "孤立附件",
+    "Media folder settings": "媒体文件夹设置",
+    Troubleshooting: "故障排除",
+    "The value should be a positive integer number between 5 and 3600!": "值必须是 5 到 3600 之间的正整数！",
+    "The value should be a positive integer number between 1 and 6!": "值必须是 1 到 6 之间的正整数！",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "文件名模板不能包含路径分隔符。使用'保存新附件的文件夹'设置子文件夹。",
+    "The value should be a positive integer number between 10 and 100!": "值必须是 10 到 100 之间的正整数！",
+    "The value should be a positive integer!": "值必须是正整数！",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "不安全的正则表达式！ https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "不安全的文件夹名称！某些字符在某些文件系统中被禁止。",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "完整路径",
+    "Relative to note": "相对于笔记",
+    "Only filename": "仅文件名",
+    "Copy Obsidian settings": "复制 Obsidian 设置",
+    "In the root folder specified below": "在下方指定的根文件夹中",
+    "Next to note in the folder specified below": "在下方指定文件夹中紧邻笔记",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "无法复制/下载附件！请尝试在 frontmatter 的 'source' 字段中添加 referer。",
+    "{p} file(s) {p}": "{p} 个文件 {p}",
+    "{p} attachments for note {p}": "笔记 {p} 的附件 {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "已跳过 '{p}' 的 frontmatter（解析错误）",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Obsidian 媒体文件夹已设置为 {p} 并由插件创建。请重试。",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Obsidian 媒体文件夹已从 {p} 更改为 {p}。可能需要更新插件设置。",
+    "Attachment folder was renamed to {p}": "附件文件夹已重命名为 {p}",
+    "Attachment folder {p} was moved to trash can.": "附件文件夹 {p} 已移至废纸篓。",
+    "Attachments for '{p}' were processed.": "已处理 '{p}' 的附件。",
+    "Cannot get current note! ": "无法获取当前笔记! ",
+    "Cannot get current note/canvas!": "无法获取当前笔记/canvas!",
+    "Cannot move attachment folder: \r\n{p}": "无法移动附件文件夹: \r\n{p}",
+    "Cannot rename.": "无法重命名。",
+    "Image downloaded and linked in '{p}'.": "图片已下载并在 '{p}' 中链接。",
+    "Media links were found, processing...": "找到媒体链接，正在处理...",
+    "No orphaned files found!": "未找到孤立文件!",
+    "Page '{p}' has been processed, but nothing was changed.": "页面 '{p}' 已处理，但无变化。",
+    "Please select a note or click inside selected note in canvas.": "请选择一条笔记或在画布中点击选中的笔记。",
+    "Please, select a note or click inside a note in canvas!": "请选择一条笔记或在画布中点击笔记!",
+    "Remote image not found in '{p}' or it is already local.": "在 '{p}' 中未找到远程图片或其已为本地图片。",
+    "Single image download failed: {p}": "单张图片下载失败: {p}",
+    "The attachment folder {p} does not exist!": "附件文件夹 {p} 不存在!",
+    "The note was renamed to {p}": "笔记已重命名为 {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "此命令无法在 vault 根目录或笔记旁的子文件夹中运行!\n请先更改设置!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "此命令需要启用设置 '下方指定文件夹中的笔记旁' 和末尾的 '${notename}' 模式，路径也不能包含 ${date} 模式。\n请先更改设置!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "警告!\r\n已处理 \'{p}\' 的附件，但某些附件未下载/替换...",
+    "{p} attachments for note {p} were processed.": "已处理笔记 {p} 的 {p} 个附件。",
+    "Buy me a coffee": "请我喝杯咖啡",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "如果 Local Images Plus 让您的 Obsidian 工作流更顺畅，请考虑支持开发。每杯咖啡都让这个项目保持活力！",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "新附件名称的模板。变量：${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}。默认：${md5}_MD5（向后兼容）。示例：${originalname}, ${notename}-${originalname}, ${date}-${md5:8}。使用「保存新附件的文件夹」设置子文件夹。",
+    "Save source URL": "保存来源URL",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "处理后保留原始URL。「图片下方链接」在标签下方添加[来源](url)行。",
+    "Don't save": "不保存",
+    "Link below image": "图片下方链接",
+    "Text below image": "图片下方文本",
+    "As caption": "作为标题",
+    "Support": "支持",
+    "Enjoying this plugin?": "喜欢这个插件吗？",
+    "Searching for orphaned attachments...": "正在搜索孤立附件...",
+    "Searching": "搜索",
+    "Download this image": "下载此图片",
+    "Convert HTML to Markdown": "将HTML转换为Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "在处理附件之前将HTML内容转换为Markdown。首先转换整个笔记，然后照常搜索附件。转换时会显示通知。",
+    "Note was converted from HTML to Markdown.": "笔记已从HTML转换为Markdown。",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} 个附件无法下载。请尝试在 frontmatter 的 'source' 字段中添加 referer。",
+    "Downloading attachments...": "正在下载附件...",
+    "Downloading": "下载",
+};
+
+var zhTW = {
+    "Show notifications": "顯示通知",
+    "Show notifications when pages were processed.": "頁面處理完成時顯示通知。",
+    "Context menu: download single image": "右鍵選單: 下載單張圖片",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "在即時預覽中右鍵點擊遠程圖片時顯示'下載此圖片'。僅下載該圖片並替換其連結。",
+    "Disable additional commands": "停用額外指令",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "在命令面板中不顯示額外指令。在設定中重新載入外掛以生效（關閉/開啟）。",
+    "Automatic processing": "自動處理",
+    "Process notes on create/copy/paste.": "建立/複製/貼上時處理筆記。",
+    "Process images in frontmatter": "處理 Frontmatter 中的圖片",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "下載並本地化 YAML frontmatter 中的圖片連結。停用時 frontmatter 區塊保持不變（'source' 鍵仍用作正文圖片的參考來源）。",
+    "Plain paths in frontmatter": "Frontmatter 中使用純檔案路徑",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "在 YAML frontmatter 中寫入純檔案路徑而非 ![[embed]] 連結。Bases 圖片屬性需要此功能。正文連結不受影響。",
+    "Automatic processing interval": "自動處理間隔",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "處理更新的間隔（秒）。外掛需要一些時間來偵測筆記的變更內容。",
+    "Number of retries for every single attachment": "每個附件的重試次數",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "如果下載過程中發生錯誤（網路等），嘗試重新下載多次。",
+    "Process all new markdown files": "處理所有新的 Markdown 檔案",
+    "Process all new created/cloud-synced files with corresponding extensions.": "處理所有新建/雲同步的、具有對應副檔名的檔案。",
+    "Process all new attachments": "處理所有新附件",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "外掛也會將所有附件從 Obsidian 預設資料夾移動到外掛資料夾。",
+    "File name template": "檔案名稱範本",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "新附件名稱範本。變數：${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}。預設：${md5}_MD5（向後相容）。範例：${originalname}, ${notename}-${originalname}, ${date}-${md5:8}。使用'儲存新附件的資料夾'設定子資料夾。",
+    "Use markdown link format with angle brackets ![](<link>)": "使用帶尖括號的 Markdown 連結格式 ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "產生連結時強制使用帶尖括號的 Markdown 連結格式，而不是編碼的 URI。",
+    "Process Canvas files": "處理 Canvas 檔案",
+    "Process images in Obsidian Canvas (.canvas files)": "處理 Obsidian Canvas (.canvas 檔案) 中的圖片",
+    "URL exclude regexps": "URL 排除正則表示式",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "每行一個：下載時排除 URL 的正則表示式。範例：\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "下載未知檔案類型",
+    "Download unknown filetypes and save them with .unknown extension.": "下載未知檔案類型並以 .unknown 副檔名儲存。",
+    "Compress images (Web Images)": "壓縮圖片 (網路圖片)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "壓縮所有下載的圖片。可將檔案大小減少數倍，但也可能影響效能。",
+    "Compress images (Pasted Images)": "壓縮圖片 (貼上圖片)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "壓縮所有貼上的圖片。可將檔案大小減少數倍，但也可能影響效能。",
+    "Compression type": "壓縮類型",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "選擇圖片壓縮類型。請注意 WebP 格式有圖片尺寸限制。",
+    "Excluded folders": "排除資料夾",
+    "Excluded folders. New files in these folders will not be processed automatically.": "排除資料夾。這些資料夾中的新檔案不會被自動處理。",
+    "Image Quality": "圖片品質",
+    "Image quality selection (30 to 100).": "圖片品質選擇 (30 到 100)。",
+    "File size lower limit in Kb": "檔案大小下限 (KB)",
+    "Do not download files with size less than this value. Set 0 for no limit.": "不下載小於此值的檔案。設為 0 表示無限制。",
+    Exclusions: "排除項",
+    "The plugin will not download attachments with these extensions.": "外掛不會下載這些副檔名的附件。",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "不建立 Obsidian 附件資料夾（為與其他外掛相容）",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "外掛不會建立 Obsidian 附件資料夾。這可能導致外掛行為異常。",
+    "Preserve link captions": "保留連結標題",
+    "Add media links captions to converted tags.": "將媒體連結標題新增到轉換後的標籤。",
+    "Include pattern": "包含模式",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "僅包含副檔名符合此模式的檔案。範例：md|canvas",
+    "Remove files completely": "完全刪除檔案",
+    "Do not move orphaned files into the garbage can.": "不將孤立檔案移入資源回收筒。",
+    "How to write paths in tags": "標籤中路徑的寫法",
+    "Select whether to write full paths in tags or not.": "選擇是否在標籤中寫入完整路徑。",
+    "Date format": "日期格式",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "${date} 變數的日期格式。例如：\n                  | MMMM Do YYYY, h:mm:ss a (2024年3月20日, 10:54:46) \n                  | dddd  (星期三)\n                  | MMM Do YY  (3月 20 24)",
+    "Folder to save new attachments": "儲存新附件的資料夾",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "選擇所有新附件的儲存位置。\n可使用範本，如 _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "移動/刪除/重命名媒體資料夾",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "當關聯筆記被刪除/重命名/移動時，重命名或移動此資料夾到 Obsidian 或系統資源回收筒。\n                  此設定僅在路徑以 ${notename} 範本結尾\n                  且勾選'下方指定資料夾中緊鄰筆記' / '相對於筆記'選項時生效。\n                  自擔風險使用。",
+    "Media folder": "媒體資料夾",
+    "Folder to keep all downloaded media files.": "儲存所有下載媒體檔案的資料夾。",
+    Debug: "除錯",
+    "Enable debug output to console.": "啟用主控台除錯輸出。",
+    "Interface settings": "介面設定",
+    "Processing settings": "處理設定",
+    "Note settings": "筆記設定",
+    "Orphaned attachments": "孤立附件",
+    "Media folder settings": "媒體資料夾設定",
+    Troubleshooting: "疑難排解",
+    "The value should be a positive integer number between 5 and 3600!": "值必須是 5 到 3600 之間的正整數！",
+    "The value should be a positive integer number between 1 and 6!": "值必須是 1 到 6 之間的正整數！",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "檔案名稱範本不能包含路徑分隔符。使用'儲存新附件的資料夾'設定子資料夾。",
+    "The value should be a positive integer number between 10 and 100!": "值必須是 10 到 100 之間的正整數！",
+    "The value should be a positive integer!": "值必須是正整數！",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "不安全的正則表示式！ https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "不安全的資料夾名稱！某些字符在某些檔案系統中被禁止。",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "完整路徑",
+    "Relative to note": "相對於筆記",
+    "Only filename": "僅檔案名稱",
+    "Copy Obsidian settings": "複製 Obsidian 設定",
+    "In the root folder specified below": "在下方指定的根資料夾中",
+    "Next to note in the folder specified below": "在下方指定資料夾中緊鄰筆記",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "無法複製/下載附件！請嘗試在 frontmatter 的 'source' 欄位中新增 referer。",
+    "Attachment folder was renamed to {p}": "附件資料夾已重新命名為 {p}",
+    "Attachment folder {p} was moved to trash can.": "附件資料夾 {p} 已移至垃圾桶。",
+    "Attachments for '{p}' were processed.": "已處理 '{p}' 的附件。",
+    "Cannot get current note! ": "無法獲取當前筆記! ",
+    "Cannot get current note/canvas!": "無法獲取當前筆記/canvas!",
+    "Cannot move attachment folder: \r\n{p}": "無法移動附件資料夾: \r\n{p}",
+    "Cannot rename.": "無法重命名。",
+    "Frontmatter of '{p}' skipped (parse error)": "已跳過 '{p}' 的 frontmatter（解析錯誤）",
+    "Image downloaded and linked in '{p}'.": "圖片已下載並在 '{p}' 中連結。",
+    "Media links were found, processing...": "找到媒體連結，正在處理...",
+    "No orphaned files found!": "未找到孤立檔案!",
+    "Page '{p}' has been processed, but nothing was changed.": "頁面 '{p}' 已處理，但無變化。",
+    "Please select a note or click inside selected note in canvas.": "請選擇一條筆記或在畫布中點擊選中的筆記。",
+    "Please, select a note or click inside a note in canvas!": "請選擇一條筆記或在畫布中點擊筆記!",
+    "Remote image not found in '{p}' or it is already local.": "在 '{p}' 中未找到遠程圖片或其已為本地圖片。",
+    "Single image download failed: {p}": "單張圖片下載失敗: {p}",
+    "The attachment folder {p} does not exist!": "附件資料夾 {p} 不存在!",
+    "The note was renamed to {p}": "筆記已重新命名為 {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "此命令無法在 vault 根目錄或筆記旁的子資料夾中運行!\n請先更改設置!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "此命令需要啟用設置 '下方指定資料夾中的筆記旁' 和末尾的 '${notename}' 模式，路徑也不能包含 ${date} 模式。\n請先更改設置!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "警告!\r\n已處理 \'{p}\' 的附件，但某些附件未下載/替換...",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "您的 Obsidian 媒體資料夾設置為 {p} 並由外掛程式建立。請重試。",
+    "{p} attachments for note {p} were processed.": "已處理筆記 {p} 的 {p} 個附件。",
+    "{p} file(s) {p}": "{p} 個檔案 {p}",
+    "Buy me a coffee": "請我喝杯咖啡",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "如果 Local Images Plus 讓您的 Obsidian 工作流程更順暢，請考慮支持開發。每杯咖啡都讓這個專案保持活力！",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "新附件名稱的範本。變數：${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}。預設：${md5}_MD5（向後相容）。範例：${originalname}, ${notename}-${originalname}, ${date}-${md5:8}。使用「儲存新附件的資料夾」設定子資料夾。",
+    "Save source URL": "儲存來源URL",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "處理後保留原始URL。「圖片下方連結」在標籤下方新增[來源](url)行。",
+    "Don't save": "不儲存",
+    "Link below image": "圖片下方連結",
+    "Text below image": "圖片下方文字",
+    "As caption": "作為標題",
+    "Support": "支援",
+    "Enjoying this plugin?": "喜歡此外掛嗎？",
+    "Searching for orphaned attachments...": "正在搜尋孤立附件...",
+    "Searching": "搜尋",
+    "Download this image": "下載此圖片",
+    "Convert HTML to Markdown": "將HTML轉換為Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "在處理附件之前將HTML內容轉換為Markdown。首先轉換整個筆記，然後照常搜尋附件。轉換時會顯示通知。",
+    "Note was converted from HTML to Markdown.": "筆記已從HTML轉換為Markdown。",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} 個附件無法下載。請嘗試在 frontmatter 的 'source' 欄位中新增 referer。",
+    "Downloading attachments...": "正在下載附件...",
+    "Downloading": "下載",
+};
+
+var uk = {
+    "Show notifications": "Показувати сповіщення",
+    "Show notifications when pages were processed.": "Показувати сповіщення, коли сторінки були оброблені.",
+    "Context menu: download single image": "Контекстне меню: завантажити окреме зображення",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Показувати 'Завантажити це зображення' при правий кнопці миші на віддаленому зображенні в Live Preview. Завантажує тільки це зображення і замінює його посилання.",
+    "Disable additional commands": "Вимкнути додаткові команди",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Не показувати додаткові команди в палітрі команд. Перезавантажте плагін у налаштуваннях для вступу в силу (вимк/увмк).",
+    "Automatic processing": "Автоматична обробка",
+    "Process notes on create/copy/paste.": "Обробляти нотатки при створенні/копіюванні/вставці.",
+    "Process images in frontmatter": "Обробляти зображення у frontmatter",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Завантажувати та локалізувати посилання на зображення в YAML frontmatter. Коли вимкнено, блок frontmatter залишається незмінним (ключ 'source' все ще використовується як реферер для зображень у тілі).",
+    "Plain paths in frontmatter": "Прості шляхи у frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Записувати прості шляхи до файлів у YAML frontmatter замість ![[embed]] посилань. Необхідно для властивостей-зображень у Bases. Посилання в тілі нотатки не змінюються.",
+    "Automatic processing interval": "Інтервал автоматичної обробки",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Інтервал у секундах для оновлення обробки. Потрібен час, щоб змінений вміст нотатки став доступним для плагінів.",
+    "Number of retries for every single attachment": "Кількість спроб для кожного вкладення",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Якщо виникає помилка під час завантаження (мережа тощо), спробувати завантажити знову кілька разів.",
+    "Process all new markdown files": "Обробляти всі нові markdown-файли",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Обробляти всі нові створені/хмарно-синхронізовані файли з відповідними розширеннями.",
+    "Process all new attachments": "Обробляти всі нові вкладення",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Плагін також перемістить всі вкладення з папки Obsidian за замовчуванням у папку плагіна.",
+    "File name template": "Шаблон імені файлу",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Шаблон для імен нових вкладень. Змінні: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. За замовчуванням: ${md5}_MD5 (сумісність з попередніми версіями). Приклади: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Використовуйте 'Папка для збереження нових вкладень' для підпапок.",
+    "Use markdown link format with angle brackets ![](<link>)": "Використовувати формат markdown-посилання з кутовими дужками ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Примусово використовувати формат markdown-посилання з кутовими дужками замість закодованого URI при генерації посилань.",
+    "Process Canvas files": "Обробляти файли Canvas",
+    "Process images in Obsidian Canvas (.canvas files)": "Обробляти зображення в Obsidian Canvas (.canvas файли)",
+    "URL exclude regexps": "Регулярні вирази для виключення URL",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Один на рядок: регулярні вирази для виключення URL при завантаженні. Приклади:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Завантажувати невідомі типи файлів",
+    "Download unknown filetypes and save them with .unknown extension.": "Завантажувати невідомі типи файлів і зберігати їх з розширенням .unknown.",
+    "Compress images (Web Images)": "Стискати зображення (Веб-зображення)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Стискати всі завантажені зображення. Може зменшити розмір файлу в декілька разів, але також може вплинути на продуктивність.",
+    "Compress images (Pasted Images)": "Стискати зображення (Вставлені зображення)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Стискати всі вставлені зображення. Може зменшити розмір файлу в декілька разів, але також може вплинути на продуктивність.",
+    "Compression type": "Тип стиснення",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Виберіть тип стиснення зображення. Пам'ятайте, що формат webp має обмеження розміру зображення.",
+    "Excluded folders": "Виключені папки",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Виключені папки. Нові файли у цих папках не будуть оброблятися автоматично.",
+    "Image Quality": "Якість зображення",
+    "Image quality selection (30 to 100).": "Вибір якості зображення (від 30 до 100).",
+    "File size lower limit in Kb": "Нижня межа розміру файлу в Кб",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Не завантажувати файли з розміром менше цього значення. Встановіть 0 для відсутності ліміту.",
+    Exclusions: "Виключення",
+    "The plugin will not download attachments with these extensions.": "Плагін не буде завантажувати вкладення з цими розширеннями.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Не створювати папку вкладень Obsidian (Для сумісності з іншими плагінами)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Плагін не створить папку вкладень Obsidian. Це може призвести до неправильної роботи плагіна.",
+    "Preserve link captions": "Зберегти підписи посилань",
+    "Add media links captions to converted tags.": "Додати підписи медіа-посилань до конвертованих тегів.",
+    "Include pattern": "Шаблон включення",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Включати лише файли з розширеннями, що відповідають цьому шаблону. Приклад: md|canvas",
+    "Remove files completely": "Видалити файли повністю",
+    "Do not move orphaned files into the garbage can.": "Не переміщувати сиротські файли у смітник.",
+    "How to write paths in tags": "Як записувати шляхи в тегах",
+    "Select whether to write full paths in tags or not.": "Оберіть, чи записувати повні шляхи в тегах чи ні.",
+    "Date format": "Формат дати",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Формат дати для змінної ${date}. Напр. :\n                  | MMMM Do YYYY, h:mm:ss a (20 березня 2024, 10:54:46) \n                  | dddd  (середа)\n                  | MMM Do YY  (берез 20 24)",
+    "Folder to save new attachments": "Папка для збереження нових вкладень",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Виберіть, де будуть зберігатися всі нові вкладення.\nВи можете використовувати шаблони, напр. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Перемістити/видалити/перейменувати медіа-папку",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Перейменуйте або перемістіть цю папку в смітник Obsidian або системи, коли пов'язана нотатка видалена/перейменована/переміщена. \n                  Цей параметр діє лише якщо шлях містить шаблон ${notename} в кінці\n                  і обрані опції 'Біля нотатки в вказаній нижче папці' / 'Відносно нотатки'.\n                  Використовуйте на власний ризик.",
+    "Media folder": "Медіа-папка",
+    "Folder to keep all downloaded media files.": "Папка для зберігання всіх завантажених медіа-файлів.",
+    Debug: "Налагодження",
+    "Enable debug output to console.": "Увімкнути вивід налагодження у консоль.",
+    "Interface settings": "Налаштування інтерфейсу",
+    "Processing settings": "Налаштування обробки",
+    "Note settings": "Налаштування нотаток",
+    "Orphaned attachments": "Сиротські вкладення",
+    "Media folder settings": "Налаштування медіа-папки",
+    Troubleshooting: "Вирішення проблем",
+    "The value should be a positive integer number between 5 and 3600!": "Значення має бути додатнім цілим числом від 5 до 3600!",
+    "The value should be a positive integer number between 1 and 6!": "Значення має бути додатнім цілим числом від 1 до 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Шаблон імені файлу не може містити роздільники шляхів. Використовуйте 'Папку для збереження нових вкладень' для встановлення підпапок.",
+    "The value should be a positive integer number between 10 and 100!": "Значення має бути додатнім цілим числом від 10 до 100!",
+    "The value should be a positive integer!": "Значення має бути додатнім цілим числом!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Небезпечний регулярний вираз! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Небезпечна назва папки! Деякі символи заборонені у деяких файловых системах.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Повний шлях",
+    "Relative to note": "Відносно нотатки",
+    "Only filename": "Тільки ім'я файлу",
+    "Copy Obsidian settings": "Копіювати налаштування Obsidian",
+    "In the root folder specified below": "У кореневій папці, вказаній нижче",
+    "Next to note in the folder specified below": "Біля нотатки у вказаній нижче папці",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Неможливо скопіювати/завантажити вкладення! Спробуйте додати referer у поле 'source' frontmatter.",
+    "{p} file(s) {p}": "{p} файл(ів) {p}",
+    "{p} attachments for note {p}": "{p} вкладень для нотатки {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter '{p}' пропущено (помилка розбору)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Папка медіа Obsidian встановлена як {p} і створена плагіном. Спробуйте ще раз.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Папка медіа Obsidian змінена з {p} на {p}. Можливо, потрібно оновити налаштування плагіна.",
+    "Attachment folder was renamed to {p}": "Папку вкладень перейменовано на {p}",
+    "Attachment folder {p} was moved to trash can.": "Папку вкладень {p} переміщено до кошика.",
+    "Attachments for '{p}' were processed.": "Вкладення для '{p}' оброблено.",
+    "Cannot get current note! ": "Не вдалося отримати поточну нотатку! ",
+    "Cannot get current note/canvas!": "Не вдалося отримати поточну нотатку/canvas!",
+    "Cannot move attachment folder: \r\n{p}": "Не вдалося перемістити папку вкладень: \r\n{p}",
+    "Cannot rename.": "Неможливо перейменувати.",
+    "Image downloaded and linked in '{p}'.": "Зображення завантажено та пов'язано у '{p}'.",
+    "Media links were found, processing...": "Знайдено медіа-посилання, обробка...",
+    "No orphaned files found!": "Невикористані файли не знайдено!",
+    "Page '{p}' has been processed, but nothing was changed.": "Сторінка '{p}' оброблена, але нічого не змінилося.",
+    "Please select a note or click inside selected note in canvas.": "Будь ласка, оберіть нотатку або клацніть всередині вибраної нотатки в canvas.",
+    "Please, select a note or click inside a note in canvas!": "Будь ласка, оберіть нотатку або клацніть всередині нотатки в canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Віддалене зображення не знайдено в '{p}' або воно вже локальне.",
+    "Single image download failed: {p}": "Не вдалося завантажити зображення: {p}",
+    "The attachment folder {p} does not exist!": "Папка вкладень {p} не існує!",
+    "The note was renamed to {p}": "Нотатку перейменовано на {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Ця команда не може виконуватися в корені сховища або в підпапці поруч з нотаткою!\nБудь ласка, спочатку змініть налаштування!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Ця команда вимагає налаштування 'Поруч з нотаткою в папці, вказаній нижче' та шаблону '${notename}' в кінці, також шлях не може містити шаблон ${date}.\nБудь ласка, спочатку змініть налаштування!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "УВАГА!\r\nВкладення для \'{p}\' оброблено, але деякі вкладення не були завантажені/замінені...",
+    "{p} attachments for note {p} were processed.": "{p} вкладень для нотатки {p} оброблено.",
+    "Buy me a coffee": "Пригостіть мене кавою",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Якщо Local Images Plus робить вашу роботу в Obsidian зручнішою, підтримайте розробку. Кожна чашка кави допомагає проекту жити!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Шаблон для імен нових вкладень. Змінні: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. За замовчуванням: ${md5}_MD5 (зворотна сумісність). Приклади: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Використовуйте папку для збереження нових вкладень для підпапок.",
+    "Save source URL": "Зберігати URL джерела",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Зберігати вихідний URL після обробки. 'Посилання під картинкою' додає рядок [Джерело](url) під тегом.",
+    "Don't save": "Не зберігати",
+    "Link below image": "Посилання під картинкою",
+    "Text below image": "Текст під картинкою",
+    "As caption": "Як підпис",
+    "Support": "Підтримка",
+    "Enjoying this plugin?": "Подобається цей плагін?",
+    "Searching for orphaned attachments...": "Пошук осиротілих вкладень...",
+    "Searching": "Пошук",
+    "Download this image": "Завантажити це зображення",
+    "Convert HTML to Markdown": "Конвертувати HTML в Markdown",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Конвертувати HTML-вміст у Markdown перед обробкою вкладень. Спочатку нотатка конвертується повністю, потім вкладення шукаються як зазвичай. Під час конвертації показується сповіщення.",
+    "Note was converted from HTML to Markdown.": "Нотатку було конвертовано з HTML у Markdown.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "Вкладення ({p}) не вдалося завантажити. Спробуйте додати реферер у поле 'source' у frontmatter.",
+    "Downloading attachments...": "Завантаження вкладень...",
+    "Downloading": "Завантаження",
+};
+
+var tr = {
+    "Show notifications": "Bildirimleri Göster",
+    "Show notifications when pages were processed.": "Sayfalar işlendiğinde bildirimleri göster.",
+    "Context menu: download single image": "Bağlam menüsü: tek görsel indir",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Canlı Önizleme'de uzak bir görsele sağ tıklandığında 'Bu görseli indir' göster. Sadece o görseli indirir ve bağlantısını değiştirir.",
+    "Disable additional commands": "Ek komutları devre dışı bırak",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Komut paletinde ek komutları gösterme. Ayarlar eklentiyi yeniden yükleyerek etkili hale getirin (kapat/aç).",
+    "Automatic processing": "Otomatik işleme",
+    "Process notes on create/copy/paste.": "Oluşturma/kopyalama/yapıştırma işlemlerinde notları işle.",
+    "Process images in frontmatter": "Frontmatter'daki görselleri işle",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "YAML frontmatter'daki görsel bağlantılarını indir ve yerelleştir. Devre dışı bırakıldığında frontmatter bloğu dokunulmaz ('source' anahtarı gövde görselleri için referans olarak kullanılır).",
+    "Plain paths in frontmatter": "Frontmatter'da düz dosya yolları",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "YAML frontmatter'a ![[embed]] bağlantıları yerine düz dosya yolları yazın. Bases'teki görsel özellikleri için gereklidir. Gövde bağlantıları etkilenmez.",
+    "Automatic processing interval": "Otomatik işleme aralığı",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "İşleme güncellemesi için saniye cinsinden aralık. Bir notun değiştirilmiş içeriğinin eklentilere yansması biraz zaman alır.",
+    "Number of retries for every single attachment": "Her ek için yeniden deneme sayısı",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "İndirme sırasında hata oluşursa (ağ vb.) yeniden indirmeyi birkaç kez dene.",
+    "Process all new markdown files": "Tüm yeni markdown dosyalarını işle",
+    "Process all new created/cloud-synced files with corresponding extensions.": "İlgili uzantılara sahip tüm yeni oluşturulan/bulut-senkronize edilmiş dosyaları işle.",
+    "Process all new attachments": "Tüm yeni ekleri işle",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "Eklenti ayrıca tüm ekleri Obsidian varsayılan klasöründen eklenti klasörüne taşıyacaktır.",
+    "File name template": "Dosya adı şablonu",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Yeni ek isimleri için şablon. Değişkenler: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Varsayılan: ${md5}_MD5 (geri dönük uyumlu). Örnekler: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. 'Yeni ekleri kaydetmek için klasör' alt klasörler için kullanın.",
+    "Use markdown link format with angle brackets ![](<link>)": "Açılı ayraçlı markdown bağlantı formatını kullan ![](<link>)",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Bağlantı oluştururken kodlanmış URI yerine açılı ayraçlı markdown bağlantı formatını zorla kullan.",
+    "Process Canvas files": "Canvas dosyalarını işle",
+    "Process images in Obsidian Canvas (.canvas files)": "Obsidian Canvas (.canvas dosyaları) içindeki görselleri işle",
+    "URL exclude regexps": "URL hariç tutma regexleri",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Satır başına bir tane: indirme sırasında URL'leri hariç tutmak için regexler. Örnekler:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Bilinmeyen dosya türlerini indir",
+    "Download unknown filetypes and save them with .unknown extension.": "Bilinmeyen dosya türlerini indir ve .unknown uzantısıyla kaydet.",
+    "Compress images (Web Images)": "Görselleri sıkıştır (Web Görselleri)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "İndirilen tüm görselleri sıkıştır. Dosya boyutunu birkaç kat azaltabilir, ancak performansı da etkileyebilir.",
+    "Compress images (Pasted Images)": "Görselleri sıkıştır (Yapıştırılan Görseller)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Yapıştırılan tüm görselleri sıkıştır. Dosya boyutunu birkaç kat azaltabilir, ancak performansı da etkileyebilir.",
+    "Compression type": "Sıkıştırma türü",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Görsel sıkıştırma türü seç. Webp formatının görsel boyutu sınırlamaları olduğunu unutma.",
+    "Excluded folders": "Hariç tutulan klasörler",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Hariç tutulan klasörler. Bu klasörlerdeki yeni dosyalar otomatik işlenmeyecektir.",
+    "Image Quality": "Görsel Kalitesi",
+    "Image quality selection (30 to 100).": "Görsel kalitesi seçimi (30 ile 100 arası).",
+    "File size lower limit in Kb": "Dosya boyutu alt sınırı (KB)",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Bu değerden küçük dosyaları indirme. Sınırsız için 0 ayarla.",
+    Exclusions: "Hariç tutmalar",
+    "The plugin will not download attachments with these extensions.": "Eklenti bu uzantılı ekleri indirmeyecektir.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Obsidian ek klasörü oluşturma (Diğer eklentilerle uyumluluk için)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "Eklenti Obsidian ek klasörü oluşturmayacak. Bu eklentinin yanlış davranmasına neden olabilir.",
+    "Preserve link captions": "Bağlantı altyazılarını koru",
+    "Add media links captions to converted tags.": "Medya bağlantı altyazılarını dönüştürülmüş etiketlere ekle.",
+    "Include pattern": "Dahil etme deseni",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Bu desene uyan uzantılı dosyaları dahil et. Örnek: md|canvas",
+    "Remove files completely": "Dosyaları tamamen kaldır",
+    "Do not move orphaned files into the garbage can.": "Ebeveynsiz dosyaları çöp kutusuna taşıma.",
+    "How to write paths in tags": "Etiketlerde yolları nasıl yazacağız",
+    "Select whether to write full paths in tags or not.": "Etiketlerde tam yollar yazılıp yazılmayacağını seçin.",
+    "Date format": "Tarih formatı",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "${date} değişkeni için tarih formatı. Örn. :\n                  | MMMM Do YYYY, h:mm:ss a (20 Mart 2024, 10:54:46) \n                  | dddd  (Çarşamba)\n                  | MMM Do YY  (Mar 20 24)",
+    "Folder to save new attachments": "Yeni ekleri kaydetmek için klasör",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Tüm yeni eklerin kaydedileceği yeri seçin.\nŞablon kullanabilirsiniz örn. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Medya klasörünü taşı/sil/yeniden adlandır",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "İlgili not silindiğinde/yeniden adlandırıldığında/taşıdığında bu klasörü Obsidian veya sistem çöp kutusuna yeniden adlandırın veya taşıyın. \n                  Bu ayar sadece yol ${notename} şablonunu sonuna içeriyorsa ve 'Aşağıda belirtilen klasörde notun yanında' / 'Notla göreli' seçenekleri seçiliyse geçerlidir.\n                  Bu ayarı kendi riskinizle kullanın.",
+    "Media folder": "Medya klasörü",
+    "Folder to keep all downloaded media files.": "İndirilen tüm medya dosyalarını tutacak klasör.",
+    Debug: "Hata ayıklama",
+    "Enable debug output to console.": "Konsola hata ayıklama çıktısını etkinleştir.",
+    "Interface settings": "Arayüz ayarları",
+    "Processing settings": "İşleme ayarları",
+    "Note settings": "Not ayarları",
+    "Orphaned attachments": "Ebeveynsiz ekler",
+    "Media folder settings": "Medya klasörü ayarları",
+    Troubleshooting: "Sorun giderme",
+    "The value should be a positive integer number between 5 and 3600!": "Değer 5 ile 3600 arasında pozitif bir tam sayı olmalıdır!",
+    "The value should be a positive integer number between 1 and 6!": "Değer 1 ile 6 arasında pozitif bir tam sayı olmalıdır!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Dosya adı şablonu yol ayırıcıları içeremez. Alt klasörleri ayarlamak için 'Yeni ekleri kaydetmek için klasör'ü kullanın.",
+    "The value should be a positive integer number between 10 and 100!": "Değer 10 ile 100 arasında pozitif bir tam sayı olmalıdır!",
+    "The value should be a positive integer!": "Değer pozitif bir tam sayı olmalıdır!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Güvenli olmayan regex! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Güvenli olmayan klasör adı! Bazı karakterler bazı dosya sistemlerinde yasaktır.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Tam yol",
+    "Relative to note": "Notla göreli",
+    "Only filename": "Sadece dosya adı",
+    "Copy Obsidian settings": "Obsidian ayarlarını kopyala",
+    "In the root folder specified below": "Aşağıda belirtilen kök klasörde",
+    "Next to note in the folder specified below": "Aşağıda belirtilen klasörde notun yanında",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Ek kopyalanamıyor/indirilemiyor! Frontmatter 'source' alanına referer eklemeyi deneyin.",
+    "{p} file(s) {p}": "{p} dosya {p}",
+    "{p} attachments for note {p}": "{p} ekleri not {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "'{p}' frontmatter atlandı (ayrıştırma hatası)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Obsidian medya klasörü {p} olarak ayarlandı ve eklenti tarafından oluşturuldu. Lütfen tekrar deneyin.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "Obsidian medya klasörü {p} iken {p} olarak değiştirildi. Eklenti ayarlarının güncellenmesi gerekebilir.",
+    "Attachment folder was renamed to {p}": "Ek dosya klasörü {p} olarak yeniden adlandırıldı",
+    "Attachment folder {p} was moved to trash can.": "Ek dosya klasörü {p} çöp kutusuna taşındı.",
+    "Attachments for '{p}' were processed.": "'{p}' için ekler işlendi.",
+    "Cannot get current note! ": "Mevcut not alınamıyor! ",
+    "Cannot get current note/canvas!": "Mevcut not/canvas alınamıyor!",
+    "Cannot move attachment folder: \r\n{p}": "Ek dosya klasörü taşınamıyor: \r\n{p}",
+    "Cannot rename.": "Yeniden adlandırılamıyor.",
+    "Image downloaded and linked in '{p}'.": "Resim indirildi ve '{p}' içinde bağlandı.",
+    "Media links were found, processing...": "Medya bağlantıları bulundu, işleniyor...",
+    "No orphaned files found!": "Baba eşi olmayan dosya bulunamadı!",
+    "Page '{p}' has been processed, but nothing was changed.": "'{p}' sayfası işlendi ama hiçbir şey değişmedi.",
+    "Please select a note or click inside selected note in canvas.": "Lütfen bir not seçin veya canvas'ta seçili notun içine tıklayın.",
+    "Please, select a note or click inside a note in canvas!": "Lütfen bir not seçin veya canvas'ta bir notun içine tıklayın!",
+    "Remote image not found in '{p}' or it is already local.": "Uzak resim '{p}' içinde bulunamadı veya zaten yerel.",
+    "Single image download failed: {p}": "Tek resim indirme başarısız: {p}",
+    "The attachment folder {p} does not exist!": "Ek dosya klasörü {p} mevcut değil!",
+    "The note was renamed to {p}": "Not {p} olarak yeniden adlandırıldı",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Bu komut vault kökünde veya notun yanındaki alt klasörde çalıştırılamaz!\nLütfen önce ayarları değiştirin!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Bu komut, aşağıda belirtilen klasördeki 'Notun yanında' ayarının ve '${notename}' deseninin sonunda etkinleştirilmesini, ayrıca yolların ${date} desenini içermemesini gerektirir.\nLütfen önce ayarları değiştirin!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "UYARI!\r\n\'{p}\' için ekler işlendi ancak bazı ekler indirilmedi/değiştirilmedi...",
+    "{p} attachments for note {p} were processed.": "{p} not için {p} ek işlendi.",
+    "Buy me a coffee": "Bana bir kahve ısmarla",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Local Images Plus Obsidian iş akışınızı geliştiriyorsa, geliştirmeyi desteklemeyi düşünün. Her fincan kahve bu projeyi ayakta tutmaya yardımcı olur!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Yeni ek adları için şablon. Değişkenler: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Varsayılan: ${md5}_MD5 (geriye dönük uyumlu). Örnekler: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Alt klasörler için 'Yeni ekleri kaydetme klasörü'nü kullanın.",
+    "Save source URL": "Kaynak URL'yi kaydet",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "İşlemden sonra orijinal URL'yi koru. 'Resmin altında bağlantı' etiketin altına [Kaynak](url) satırı ekler.",
+    "Don't save": "Kaydetme",
+    "Link below image": "Resmin altında bağlantı",
+    "Text below image": "Resmin altında metin",
+    "As caption": "Açıklama olarak",
+    "Support": "Destek",
+    "Enjoying this plugin?": "Bu eklentiyi beğendiniz mi?",
+    "Searching for orphaned attachments...": "Yetim ekler aranıyor...",
+    "Searching": "Arama",
+    "Download this image": "Bu resmi indir",
+    "Convert HTML to Markdown": "HTML'yi Markdown'a dönüştür",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "Ekleri işlemeden önce HTML içeriğini Markdown'a dönüştürün. Önce tüm not dönüştürülür, sonra ekler her zamanki gibi aranır. Dönüştürme olduğunda bildirim gösterilir.",
+    "Note was converted from HTML to Markdown.": "Not HTML'den Markdown'a dönüştürüldü.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} ek indirilemedi. Frontmatter 'source' alanına referer eklemeyi deneyin.",
+    "Downloading attachments...": "Ekler indiriliyor...",
+    "Downloading": "İndirme",
+};
+
+var nl = {
+    "Show notifications": "Meldingen tonen",
+    "Show notifications when pages were processed.": "Meldingen tonen wanneer pagina's zijn verwerkt.",
+    "Context menu: download single image": "Contextmenu: enkele afbeelding downloaden",
+    "Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link.": "Toon 'Deze afbeelding downloaden' bij rechtsklikken op een externe afbeelding in Live Preview. Downloadt alleen die afbeelding en vervangt de link.",
+    "Disable additional commands": "Extra commando's uitschakelen",
+    "Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).": "Extra commando's niet tonen in het commandopalet. Herlaad de plugin in de instellingen om effect te laten treden (uit/aan).",
+    "Automatic processing": "Automatische verwerking",
+    "Process notes on create/copy/paste.": "Notities verwerken bij aanmaken/kopiëren/plakken.",
+    "Process images in frontmatter": "Afbeeldingen in frontmatter verwerken",
+    "Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images).": "Afbeeldingslinks in de YAML frontmatter downloaden en lokaliseren. Wanneer uitgeschakeld blijft het frontmatter-blok ongewijzigd ('source' sleutel wordt nog steeds gebruikt als referer voor body-afbeeldingen).",
+    "Plain paths in frontmatter": "Gewone paden in frontmatter",
+    "Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected.": "Schrijf gewone bestandspaden in YAML frontmatter in plaats van ![[embed]]-links. Nodig voor afbeeldingseigenschappen in Bases. Links in de body worden niet beïnvloed.",
+    "Automatic processing interval": "Interval automatische verwerking",
+    "Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.": "Interval in seconden voor verwerkingsupdate. Het duurt even voordat gewijzigde inhoud van een notitie zichtbaar is voor plugins.",
+    "Number of retries for every single attachment": "Aantal pogingen voor elke enkele bijlage",
+    "If an error occurs during downloading (network etc.) try to re-download several times.": "Als er een fout optreedt tijdens downloaden (netwerk etc.), probeer meerdere keren opnieuw te downloaden.",
+    "Process all new markdown files": "Alle nieuwe markdown-bestanden verwerken",
+    "Process all new created/cloud-synced files with corresponding extensions.": "Alle nieuw aangemaakte/cloud-gesynchroniseerde bestanden met bijbehorende extensies verwerken.",
+    "Process all new attachments": "Alle nieuwe bijlagen verwerken",
+    "The plugin will also move all attachments from obsidian default folder to plugin folder.": "De plugin verplaatst ook alle bijlagen van de standaard Obsidian-map naar de plugin-map.",
+    "File name template": "Bestandsnaamsjabloon",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders.": "Sjabloon voor nieuwe bijlagennamen. Variabelen: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Standaard: ${md5}_MD5 (achterwaarts compatibel). Voorbeelden: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Gebruik 'Map om nieuwe bijlagen op te slaan' voor submappen.",
+    "Use markdown link format with angle brackets ![](<link>)": "Markdown-linkformaat met haakjes ![](<link>) gebruiken",
+    "Force using markdown link format with angle brackets instead of encoded URI when generating links.": "Dwingen om markdown-linkformaat met haakjes te gebruiken in plaats van gecodeerde URI bij het genereren van links.",
+    "Process Canvas files": "Canvas-bestanden verwerken",
+    "Process images in Obsidian Canvas (.canvas files)": "Afbeeldingen in Obsidian Canvas (.canvas-bestanden) verwerken",
+    "URL exclude regexps": "URL uitsluiting regexes",
+    "One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*": "Eén per regel: regexes om URLs uit te sluiten bij downloaden. Voorbeelden:\n^https://example\\.com/.*\n.*ads\\..*",
+    "Download unknown filetypes": "Onbekende bestandstypen downloaden",
+    "Download unknown filetypes and save them with .unknown extension.": "Onbekende bestandstypen downloaden en opslaan met .unknown extensie.",
+    "Compress images (Web Images)": "Afbeeldingen comprimeren (Web-afbeeldingen)",
+    "Compress all downloaded images. May reduce file size by several times, but can also affect performance.": "Alle gedownloade afbeeldingen comprimeren. Kan bestandsgrootte met een veelvoud verkleinen, maar kan ook prestaties beïnvloeden.",
+    "Compress images (Pasted Images)": "Afbeeldingen comprimeren (Plakafbeeldingen)",
+    "Compress all pasted images. May reduce file size by several times, but can also affect performance.": "Alle geplakte afbeeldingen comprimeren. Kan bestandsgrootte met een veelvoud verkleinen, maar kan ook prestaties beïnvloeden.",
+    "Compression type": "Compressietype",
+    "Select image compression type. Keep in mind that webp format has image size limitations.": "Selecteer afbeeldingcompressietype. Houd er rekening mee dat webp-formaat afbeeldingsgroottebeperkingen heeft.",
+    "Excluded folders": "Uitgesloten mappen",
+    "Excluded folders. New files in these folders will not be processed automatically.": "Uitgesloten mappen. Nieuwe bestanden in deze mappen worden niet automatisch verwerkt.",
+    "Image Quality": "Afbeeldingskwaliteit",
+    "Image quality selection (30 to 100).": "Afbeeldingskwaliteit selectie (30 tot 100).",
+    "File size lower limit in Kb": "Ondergrens bestandsgrootte in KB",
+    "Do not download files with size less than this value. Set 0 for no limit.": "Geen bestanden downloaden met een grootte kleiner dan deze waarde. Stel 0 in voor geen limiet.",
+    Exclusions: "Uitsluitingen",
+    "The plugin will not download attachments with these extensions.": "De plugin zal geen bijlagen met deze extensies downloaden.",
+    "Do not create Obsidian attachment folder (For compatibility with other plugins)": "Geen Obsidian-bijlagemap aanmaken (Voor compatibiliteit met andere plugins)",
+    "The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ": "De plugin maakt geen Obsidian-bijlagemap aan. Dit kan ertoe leiden dat de plugin onjuist gedraagt.",
+    "Preserve link captions": "Linkbijschriften behouden",
+    "Add media links captions to converted tags.": "Media-linkbijschriften toevoegen aan geconverteerde tags.",
+    "Include pattern": "Inclusiepatroon",
+    "Include only files with extensions only matching this pattern. Example: md|canvas": "Alleen bestanden opnemen met extensies die overeenkomen met dit patroon. Voorbeeld: md|canvas",
+    "Remove files completely": "Bestanden volledig verwijderen",
+    "Do not move orphaned files into the garbage can.": "Weesbestanden niet naar de prullenbak verplaatsen.",
+    "How to write paths in tags": "Hoe paden in tags te schrijven",
+    "Select whether to write full paths in tags or not.": "Selecteer of volledige paden in tags geschreven moeten worden of niet.",
+    "Date format": "Datumformaat",
+    "Date format for ${date} variable. E.g. \n                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \n                  | dddd  (Wednesday)\n                  | MMM Do YY  (Mar 20th 24)": "Datumformaat voor ${date} variabele. Bijv. :\n                  | MMMM Do YYYY, h:mm:ss a (20 maart 2024, 10:54:46) \n                  | dddd  (woensdag)\n                  | MMM Do YY  (mrt 20 24)",
+    "Folder to save new attachments": "Map om nieuwe bijlagen op te slaan",
+    "Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}": "Selecteer waar alle nieuwe bijlagen opgeslagen zullen worden.\nJe kunt sjablonen gebruiken bv. _resources/${date}/${notename}",
+    "Move/delete/rename media folder": "Media-map verplaatsen/verwijderen/hernoemen",
+    "Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \n                  This setting takes effect only if the path contains ${notename} template at the end\n                  and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\n                  Use this setting at your own risk.": "Deze map hernoemen of verplaatsen naar de Obsidian- of systeemprullenbak wanneer de gekoppelde notitie verwijderd/hernoemd/verplaatst wordt. \n                  Deze instelling werkt alleen als het pad de ${notename}-sjabloon aan het eind bevat\n                  en de opties 'Naar de notitie in de hieronder opgegeven map' / 'Relatief aan de notitie' geselecteerd zijn.\n                  Gebruik deze instelling op eigen risico.",
+    "Media folder": "Media-map",
+    "Folder to keep all downloaded media files.": "Map om alle gedownloade mediabestanden te bewaren.",
+    Debug: "Foutopsporing",
+    "Enable debug output to console.": "Foutopsporingsuitvoer naar console inschakelen.",
+    "Interface settings": "Interface-instellingen",
+    "Processing settings": "Verwerkingsinstellingen",
+    "Note settings": "Notitie-instellingen",
+    "Orphaned attachments": "Weesbijlagen",
+    "Media folder settings": "Media-map instellingen",
+    Troubleshooting: "Probleemoplossing",
+    "The value should be a positive integer number between 5 and 3600!": "De waarde moet een positief geheel getal zijn tussen 5 en 3600!",
+    "The value should be a positive integer number between 1 and 6!": "De waarde moet een positief geheel getal zijn tussen 1 en 6!",
+    "File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders.": "Bestandsnaamsjabloon mag geen padscheidingstekens bevatten. Gebruik 'Map om nieuwe bijlagen op te slaan' voor submappen.",
+    "The value should be a positive integer number between 10 and 100!": "De waarde moet een positief geheel getal zijn tussen 10 en 100!",
+    "The value should be a positive integer!": "De waarde moet een positief geheel getal zijn!",
+    "Unsafe regex! https://www.npmjs.com/package/safe-regex": "Onveilige regex! https://www.npmjs.com/package/safe-regex",
+    "Unsafe folder name! Some chars are forbidden in some filesystems.": "Onveilige mapnaam! Sommige tekens zijn verboden in sommige bestandssystemen.",
+    WebP: "WebP",
+    JPEG: "JPEG",
+    "Full path": "Volledig pad",
+    "Relative to note": "Relatief aan notitie",
+    "Only filename": "Alleen bestandsnaam",
+    "Copy Obsidian settings": "Obsidian-instellingen kopiëren",
+    "In the root folder specified below": "In de hieronder opgegeven rootmap",
+    "Next to note in the folder specified below": "Naar de notitie in de hieronder opgegeven map",
+    "Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.": "Kan bijlage niet kopiëren/downloaden! Probeer referer toe te voegen aan het 'source' veld in frontmatter.",
+    "{p} file(s) {p}": "{p} bestand(en) {p}",
+    "{p} attachments for note {p}": "{p} bijlagen voor notitie {p}",
+    "Frontmatter of '{p}' skipped (parse error)": "Frontmatter van '{p}' overgeslagen (parseerfout)",
+    "You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.": "Jouw Obsidian mediamap is ingesteld op {p} en is aangemaakt door de plugin. Probeer het opnieuw.",
+    "You obsidian media folder set to {p}, and has been changed to {p}. Please, note that the plugin settings might need to be updated.": "De mediummap van Obsidian is gewijzigd van {p} naar {p}. Mogelijk moeten de plugininstellingen worden bijgewerkt.",
+    "Attachment folder was renamed to {p}": "De bijlage map is hernoemd naar {p}",
+    "Attachment folder {p} was moved to trash can.": "De bijlage map {p} is verplaatst naar de prullenbak.",
+    "Attachments for '{p}' were processed.": "Bijlagen voor '{p}' zijn verwerkt.",
+    "Cannot get current note! ": "Huidige notitie kan niet worden opgehaald! ",
+    "Cannot get current note/canvas!": "Huidige notitie/canvas kan niet worden opgehaald!",
+    "Cannot move attachment folder: \r\n{p}": "Bijlage map kan niet worden verplaatst: \r\n{p}",
+    "Cannot rename.": "Kan niet hernoemd worden.",
+    "Image downloaded and linked in '{p}'.": "Afbeelding gedownload en gelinkt in '{p}'.",
+    "Media links were found, processing...": "Medialinks gevonden, verwerken...",
+    "No orphaned files found!": "Geen weesbestanden gevonden!",
+    "Page '{p}' has been processed, but nothing was changed.": "Pagina '{p}' is verwerkt, maar niets is gewijzigd.",
+    "Please select a note or click inside selected note in canvas.": "Selecteer een notitie of klik in de geselecteerde notitie in canvas.",
+    "Please, select a note or click inside a note in canvas!": "Selecteer een notitie of klik in een notitie in canvas!",
+    "Remote image not found in '{p}' or it is already local.": "Externe afbeelding niet gevonden in '{p}' of is al lokaal.",
+    "Single image download failed: {p}": "Download van enkele afbeelding mislukt: {p}",
+    "The attachment folder {p} does not exist!": "De bijlage map {p} bestaat niet!",
+    "The note was renamed to {p}": "De notitie is hernoemd naar {p}",
+    "This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n": "Deze opdracht kan niet worden uitgevoerd in de root van de vault of in een submapp naast de notitie!\nWijzig eerst de instellingen!\r\n",
+    "This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n": "Deze opdracht vereist de instelling 'Naast notitie in de onderstaand opgegeven map' en het patroon '${notename}' aan het einde ingeschakeld, ook mag het pad geen ${date} patroon bevatten.\nWijzig eerst de instellingen!\r\n",
+    "WARNING!\r\nAttachments for \'{p}\' were processed, but some attachments were not downloaded/replaced...": "WAARSCHUWING!\r\nBijlagen voor \'{p}\' zijn verwerkt, maar sommige bijlagen zijn niet gedownload/vervangen...",
+    "{p} attachments for note {p} were processed.": "{p} bijlagen voor notitie {p} zijn verwerkt.",
+    "Buy me a coffee": "Koop me een kopje koffie",
+    "If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!": "Als Local Images Plus je Obsidian-workflow verbetert, overweeg dan de ontwikkeling te ondersteunen. Elke koffie helpt dit project levend te houden!",
+    "Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders.": "Sjabloon voor nieuwe bijlagenamen. Variabelen: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Standaard: ${md5}_MD5 (achterwaarts compatibel). Voorbeelden: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Gebruik 'Map om nieuwe bijlagen op te slaan' voor submappen.",
+    "Save source URL": "Bron-URL opslaan",
+    "Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag.": "Bewerk de originele URL na verwerking. 'Link onder afbeelding' voegt een [Bron](url)-regel toe onder de tag.",
+    "Don't save": "Niet opslaan",
+    "Link below image": "Link onder afbeelding",
+    "Text below image": "Tekst onder afbeelding",
+    "As caption": "Als bijschrift",
+    "Support": "Ondersteuning",
+    "Enjoying this plugin?": "Bevalt deze plugin?",
+    "Searching for orphaned attachments...": "Zoeken naar weesbijlagen...",
+    "Searching": "Zoeken",
+    "Download this image": "Deze afbeelding downloaden",
+    "Convert HTML to Markdown": "HTML naar Markdown converteren",
+    "Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs.": "HTML-inhoud naar Markdown converteren voordat bijlagen worden verwerkt. De hele notitie wordt eerst geconverteerd, dan worden bijlagen zoals gebruikelijk gezocht. Er wordt een melding weergegeven bij conversie.",
+    "Note was converted from HTML to Markdown.": "Notitie is van HTML naar Markdown geconverteerd.",
+    "{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.": "{p} bijlage(n) kon(den) niet worden gedownload. Probeer een referer toe te voegen in het 'source'-veld van de frontmatter.",
+    "Downloading attachments...": "Bijlagen downloaden...",
+    "Downloading": "Downloaden",
+};
+
+const dicts = {
+    ru,
+    pl,
+    de,
+    fr,
+    es,
+    it,
+    pt,
+    "pt-br": ptBR,
+    ja,
+    ko,
+    zh,
+    "zh-tw": zhTW,
+    uk,
+    tr,
+    nl,
+};
+function translate(key, params) {
+    logError("Translating: ");
+    try {
+        const lang = obsidian.getLanguage() || "en";
+        logError("App language: " + lang);
+        const loc = String(lang).toLowerCase();
+        if (lang === "en") {
+            return params ? formatString(key, params) : key;
+        }
+        const trans = dicts[loc][key] || key;
+        return params ? formatString(trans, params) : trans;
+    }
+    catch (e) {
+        logError("Translation error: " + String(e));
+        return key;
+    }
+}
+function formatString(template, params) {
+    let result = template;
+    params.forEach((param) => {
+        result = result.replace('{p}', param);
+    });
+    return result;
+}
+// Usage
+///formatString("Text {p} text2 {p}", ["param1", "param2"]);
+
 class SettingTab extends obsidian.PluginSettingTab {
     constructor(app, plugin) {
         super(app, plugin);
@@ -13997,32 +19329,78 @@ class SettingTab extends obsidian.PluginSettingTab {
     display() {
         let { containerEl } = this;
         containerEl.empty();
-        containerEl.createEl("h1", { text: APP_TITLE });
-        containerEl.createEl("div");
-        // donheader.createEl("a", { text: "Support the project! ", href: "https://www.buymeacoffee.com/sergeikorneev", cls: "donheader_txt" })
-        containerEl.createEl("h3", { text: "Interface settings" });
-        new obsidian.Setting(containerEl)
-            .setName("Show notifications")
-            .setDesc("Show notifications when pages were processed.")
+        new obsidian.Setting(containerEl).setName(APP_TITLE).setHeading();
+        /* Buy Me a Coffee link removed as requested */
+        // --- tab bar with scroll arrows ---
+        const tabDefs = [
+            translate("Interface settings"),
+            translate("Processing settings"),
+            translate("Note settings"),
+            translate("Orphaned attachments"),
+            translate("Media folder settings"),
+            translate("Troubleshooting"),
+            translate("Support"),
+        ];
+        const tabWrapper = containerEl.createDiv("settings-tab-wrapper");
+        const btnLeft = tabWrapper.createEl("button", { text: "◀", cls: "settings-tab-arrow" });
+        const tabBar = tabWrapper.createDiv("settings-tab-bar");
+        const btnRight = tabWrapper.createEl("button", { text: "▶", cls: "settings-tab-arrow" });
+        btnLeft.addEventListener("click", () => {
+            tabBar.scrollBy({ left: -200, behavior: "smooth" });
+        });
+        btnRight.addEventListener("click", () => {
+            tabBar.scrollBy({ left: 200, behavior: "smooth" });
+        });
+        const panels = [];
+        tabDefs.forEach((title, i) => {
+            const btn = tabBar.createEl("button", {
+                text: title,
+                cls: "settings-tab-btn" + (i === 0 ? " active" : ""),
+            });
+            const panel = containerEl.createDiv("settings-tab-panel");
+            panel.style.display = i === 0 ? "" : "none";
+            panels.push(panel);
+            btn.addEventListener("click", () => {
+                panels.forEach((p, j) => {
+                    p.style.display = j === i ? "" : "none";
+                    tabBar.children[j].classList.toggle("active", j === i);
+                });
+            });
+        });
+        // --- Section 1: Interface settings ---
+        const elInterface = panels[0];
+        new obsidian.Setting(elInterface)
+            .setName(translate("Show notifications"))
+            .setDesc(translate("Show notifications when pages were processed."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.showNotifications)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.showNotifications = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Disable additional commands")
-            .setDesc("Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on).")
+        new obsidian.Setting(elInterface)
+            .setName(translate("Context menu: download single image"))
+            .setDesc(translate("Show 'Download this image' when right-clicking a remote image in Live Preview. Downloads only that image and replaces its link."))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.contextMenuDownload)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.contextMenuDownload = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elInterface)
+            .setName(translate("Disable additional commands"))
+            .setDesc(translate("Do not show additional commands in command palette. Reload the plugin in settings to take effect (turn off/on)."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.disAddCom)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.disAddCom = value;
             yield this.plugin.saveSettings();
         })));
-        containerEl.createEl("h3", { text: "Processing settings" });
-        new obsidian.Setting(containerEl)
-            .setName("Automatic processing")
-            .setDesc("Process notes on create/copy/paste.")
+        // --- Section 2: Processing settings ---
+        const elProcessing = panels[1];
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Automatic processing"))
+            .setDesc(translate("Process notes on create/copy/paste."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.realTimeUpdate)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
@@ -14030,9 +19408,49 @@ class SettingTab extends obsidian.PluginSettingTab {
             yield this.plugin.saveSettings();
             this.plugin.setupQueueInterval();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Automatic processing interval")
-            .setDesc("Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Process images in frontmatter"))
+            .setDesc(translate("Download and localize image links in the YAML frontmatter. When disabled the frontmatter block is left untouched ('source' key is still used as referer for body images)."))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.processFrontmatter)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.processFrontmatter = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Plain paths in frontmatter"))
+            .setDesc(translate("Write plain file paths in YAML frontmatter instead of ![[embed]] links. Required for image properties in Bases. Body links are not affected."))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.plainFmPaths)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.plainFmPaths = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Save source URL"))
+            .setDesc(translate("Keep the original URL after processing. 'Link below image' adds a [Source](url) line under the tag."))
+            .addDropdown((dropdown) => dropdown
+            .addOption("none", translate("Don't save"))
+            .addOption("link", translate("Link below image"))
+            .addOption("text", translate("Text below image"))
+            .addOption("caption", translate("As caption"))
+            .setValue(this.plugin.settings.saveSourceUrl)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.saveSourceUrl = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Convert HTML to Markdown"))
+            .setDesc(translate("Convert HTML content to Markdown before processing attachments. The entire note is converted first, then attachments are searched as usual. A notification is shown when conversion occurs."))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.convertHtmlToMd)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.convertHtmlToMd = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Automatic processing interval"))
+            .setDesc(translate("Interval in seconds for processing update. It takes some time to reveal changed content of a note to plugins."))
             .addText((text) => text
             .setValue(String(this.plugin.settings.realTimeUpdateInterval))
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
@@ -14041,7 +19459,7 @@ class SettingTab extends obsidian.PluginSettingTab {
                 !Number.isInteger(numberValue) ||
                 numberValue <= 5 ||
                 numberValue > 3600) {
-                displayError("The value should be a positive integer number between 5 and 3600!");
+                displayError(translate("The value should be a positive integer number between 5 and 3600!"));
                 return;
             }
             if (numberValue < 5) {
@@ -14051,9 +19469,9 @@ class SettingTab extends obsidian.PluginSettingTab {
             yield this.plugin.saveSettings();
             this.plugin.setupQueueInterval();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Number of retries for every single attachment")
-            .setDesc("If an error occurs during downloading (network etc.) try to re-download several times.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Number of retries for every single attachment"))
+            .setDesc(translate("If an error occurs during downloading (network etc.) try to re-download several times."))
             .addText((text) => text
             .setValue(String(this.plugin.settings.tryCount))
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
@@ -14062,104 +19480,145 @@ class SettingTab extends obsidian.PluginSettingTab {
                 !Number.isInteger(numberValue) ||
                 numberValue < 1 ||
                 numberValue > 6) {
-                displayError("The value should be a positive integer number between 1 and 6!");
+                displayError(translate("The value should be a positive integer number between 1 and 6!"));
                 return;
             }
             this.plugin.settings.tryCount = numberValue;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Process all new markdown files")
-            .setDesc("Process all new created/cloud-synced files with corresponding extensions.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Process all new markdown files"))
+            .setDesc(translate("Process all new created/cloud-synced files with corresponding extensions."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.processCreated)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.processCreated = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Process all new attachments")
-            .setDesc("The plugin will also move all attachments from obsidian default folder to plugin folder.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Process all new attachments"))
+            .setDesc(translate("The plugin will also move all attachments from obsidian default folder to plugin folder."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.processAll)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.processAll = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Use MD5 for new attachments (Pasted images and files)")
-            .setDesc("The plugin will use MD5 when renaming all new attachments.")
-            .addToggle((toggle) => toggle
-            .setValue(this.plugin.settings.useMD5ForNewAtt)
+        new obsidian.Setting(elProcessing)
+            .setName(translate("File name template"))
+            .setDesc(translate("Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use 'Folder to save new attachments' for subfolders."))
+            .addText((text) => text
+            .setPlaceholder("${md5}_MD5")
+            .setValue(this.plugin.settings.FileNameTemplate)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
-            this.plugin.settings.useMD5ForNewAtt = value;
+            if (value.includes("/") || value.includes("\\")) {
+                displayError(translate("File name template cannot contain path separators. Use 'Folder to save new attachments' to set subfolders."));
+                return;
+            }
+            this.plugin.settings.FileNameTemplate = value;
+            yield this.plugin.saveSettings();
+        })))
+            .setDesc(translate("Template for new attachment names. Variables: ${md5}, ${md5:N}, ${originalname}, ${notename}, ${date}, ${unique}. Default: ${md5}_MD5 (backward compatible). Examples: ${originalname}, ${notename}-${originalname}, ${date}-${md5:8}. Use Folder to save new attachments for subfolders."));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Use markdown link format with angle brackets ![](<link>)"))
+            .setDesc(translate("Force using markdown link format with angle brackets instead of encoded URI when generating links."))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.useMarkdownLinkFormat)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.useMarkdownLinkFormat = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Download unknown filetypes")
-            .setDesc("Download unknown filetypes and save them with .unknown extension.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Process Canvas files"))
+            .setDesc(translate("Process images in Obsidian Canvas (.canvas files)"))
+            .addToggle((toggle) => toggle
+            .setValue(this.plugin.settings.processCanvas)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            this.plugin.settings.processCanvas = value;
+            yield this.plugin.saveSettings();
+        })));
+        new obsidian.Setting(elProcessing)
+            .setName(translate("URL exclude regexps"))
+            .setDesc(translate("One per line: regexps to exclude URLs when downloading. Examples:\n^https://example\\.com/.*\n.*ads\\..*"))
+            .addTextArea((text) => {
+            text
+                .setValue(this.plugin.settings.UrlExcludeRegexps || "")
+                .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+                this.plugin.settings.UrlExcludeRegexps = value;
+                yield this.plugin.saveSettings();
+            }));
+            text.inputEl.rows = 4;
+            text.inputEl.cols = 50;
+        });
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Download unknown filetypes"))
+            .setDesc(translate("Download unknown filetypes and save them with .unknown extension."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.downUnknown)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.downUnknown = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Compress images (Web Images)")
-            .setDesc("Compress all downloaded images. May reduce file size by several times, but can also affect performance.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Compress images (Web Images)"))
+            .setDesc(translate("Compress all downloaded images. May reduce file size by several times, but can also affect performance."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.PngToJpeg)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.PngToJpeg = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Compress images (Pasted Images)")
-            .setDesc("Compress all pasted images. May reduce file size by several times, but can also affect performance.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Compress images (Pasted Images)"))
+            .setDesc(translate("Compress all pasted images. May reduce file size by several times, but can also affect performance."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.PngToJpegLocal)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.PngToJpegLocal = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Compression type")
-            .setDesc("Select image compression type. Keep in mind that webp format has image size limitations.")
-            .addDropdown(dropdown => {
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Compression type"))
+            .setDesc(translate("Select image compression type. Keep in mind that webp format has image size limitations."))
+            .addDropdown((dropdown) => {
             dropdown
-                .addOption("image/webp", "WebP")
-                .addOption("image/jpeg", "JPEG")
+                .addOption("image/webp", translate("WebP"))
+                .addOption("image/jpeg", translate("JPEG"))
                 .setValue(this.plugin.settings.ImgCompressionType)
                 .onChange((value) => __awaiter(this, void 0, void 0, function* () {
                 this.plugin.settings.ImgCompressionType = value;
                 yield this.plugin.saveSettings();
             }));
         });
-        new obsidian.Setting(containerEl)
-            .setName("Excluded folders")
-            .setDesc("Excluded folders. New files in these folders will not be processed automatically.")
-            .addTextArea(text => {
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Excluded folders"))
+            .setDesc(translate("Excluded folders. New files in these folders will not be processed automatically."))
+            .addTextArea((text) => {
             text
                 .setPlaceholder("Enter the full path in new lines, e.g. RootFolder/Subfolder.")
                 .setValue(this.plugin.settings.ExcludedFoldersList)
                 .onChange((value) => __awaiter(this, void 0, void 0, function* () {
                 let FoldersArray = value.split(/\r?\n|\r|\n/g);
                 if (FoldersArray.length >= 1) {
-                    let regexconverted = trimAny(FoldersArray.map((path) => { if (trimAny(path, [" ", "|", "/", "\\"]) !== "") {
-                        return "(^" + trimAny(path, [" ", "|", "/", "\\"]) + "$)";
-                    } }).join("|").replace('\\', '/'), [" ", "|", "/", "\\"]);
+                    let regexconverted = trimAny(FoldersArray.map((path) => {
+                        if (trimAny(path, [" ", "|", "/", "\\"]) !== "") {
+                            return "(^" + trimAny(path, [" ", "|", "/", "\\"]) + "$)";
+                        }
+                    })
+                        .join("|")
+                        .replace("\\", "/"), [" ", "|", "/", "\\"]);
                     this.plugin.settings.ExcludedFoldersList = value;
                     this.plugin.settings.ExcludedFoldersListRegexp = regexconverted;
                     yield this.plugin.saveSettings();
-                    console.log("Excluded folders regex:", regexconverted);
+                    logError("Excluded folders regex:" + regexconverted);
                 }
             }));
             text.inputEl.rows = 4;
-            text.inputEl.style.width = "100%";
+            text.inputEl.addClass("full-width-input");
         });
-        new obsidian.Setting(containerEl)
-            .setName("Image Quality")
-            .setDesc("Image quality selection (30 to 100).")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Image Quality"))
+            .setDesc(translate("Image quality selection (30 to 100)."))
             .addText((text) => text
             .setValue(String(this.plugin.settings.JpegQuality))
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
@@ -14168,15 +19627,15 @@ class SettingTab extends obsidian.PluginSettingTab {
                 !Number.isInteger(numberValue) ||
                 numberValue < 10 ||
                 numberValue > 100) {
-                displayError("The value should be a positive integer number between 10 and 100!");
+                displayError(translate("The value should be a positive integer number between 10 and 100!"));
                 return;
             }
             this.plugin.settings.JpegQuality = numberValue;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("File size lower limit in Kb")
-            .setDesc("Do not download files with size less than this value. Set 0 for no limit.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("File size lower limit in Kb"))
+            .setDesc(translate("Do not download files with size less than this value. Set 0 for no limit."))
             .addText((text) => text
             .setValue(String(this.plugin.settings.filesizeLimit))
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
@@ -14184,7 +19643,7 @@ class SettingTab extends obsidian.PluginSettingTab {
             if (isNaN(numberValue) ||
                 !Number.isInteger(numberValue) ||
                 numberValue < 0) {
-                displayError("The value should be a positive integer!");
+                displayError(translate("The value should be a positive integer!"));
                 return;
             }
             if (numberValue < 0) {
@@ -14193,55 +19652,55 @@ class SettingTab extends obsidian.PluginSettingTab {
             this.plugin.settings.filesizeLimit = numberValue;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Exclusions")
-            .setDesc("The plugin will not download attachments with these extensions.")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Exclusions"))
+            .setDesc(translate("The plugin will not download attachments with these extensions."))
             .addText((text) => text
             .setValue(this.plugin.settings.ignoredExt)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.ignoredExt = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Do not create Obsidian attachment folder (For compatibility with other plugins)")
-            .setDesc("The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. ")
+        new obsidian.Setting(elProcessing)
+            .setName(translate("Do not create Obsidian attachment folder (For compatibility with other plugins)"))
+            .setDesc(translate("The plugin will not create an Obsidian attachments folder. This may cause the plugin to behave incorrectly. "))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.DoNotCreateObsFolder)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.DoNotCreateObsFolder = value;
             yield this.plugin.saveSettings();
         })));
-        containerEl.createEl("h3", { text: "Note settings" });
-        new obsidian.Setting(containerEl)
-            .setName("Preserve link captions")
-            .setDesc("Add media links captions to converted tags.")
+        // --- Section 3: Note settings ---
+        const elNote = panels[2];
+        new obsidian.Setting(elNote)
+            .setName(translate("Preserve link captions"))
+            .setDesc(translate("Add media links captions to converted tags."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.useCaptions)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.useCaptions = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Add original filename or 'Open file' tag")
-            .setDesc("Add [[original filename]] or [original filename](link to attachment) after replaced tag (only for file:// protocol or dropped/pasted files ).")
-            .addToggle((toggle) => toggle
-            .setValue(this.plugin.settings.addNameOfFile)
+        new obsidian.Setting(elNote)
+            .setName(translate("Include pattern"))
+            .setDesc(translate("Include only files with extensions only matching this pattern. Example: md|canvas"))
+            .addText((text) => text
+            .setValue(this.plugin.settings.includeps)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
-            this.plugin.settings.addNameOfFile = value;
-            yield this.plugin.saveSettings();
-        })));
-        new obsidian.Setting(containerEl)
-            .setName("Include pattern")
-            .setDesc("Include only files with extensions only matching this pattern. Example: md|canvas")
-            .addText((text) => text.setValue(this.plugin.settings.includeps).onChange((value) => __awaiter(this, void 0, void 0, function* () {
             //Transform string to regex
             let ExtArray = value.split("|");
             if (ExtArray.length >= 1) {
-                let regexconverted = trimAny(ExtArray.map((extension) => { if (trimAny(extension, [" ", "|"]) !== "") {
-                    return "(?<" + trimAny(extension, [" ", "|"]) + ">.*\\." + trimAny(extension, [" ", "|"]) + ")";
-                } }).join("|"), [" ", "|"]);
+                let regexconverted = trimAny(ExtArray.map((extension) => {
+                    if (trimAny(extension, [" ", "|"]) !== "") {
+                        return ("(?<" +
+                            trimAny(extension, [" ", "|"]) +
+                            ">.*\\." +
+                            trimAny(extension, [" ", "|"]) +
+                            ")");
+                    }
+                }).join("|"), [" ", "|"]);
                 if (!safeRegex$1(value)) {
-                    displayError("Unsafe regex! https://www.npmjs.com/package/safe-regex");
+                    displayError(translate("Unsafe regex! https://www.npmjs.com/package/safe-regex"));
                     return;
                 }
                 this.plugin.settings.includepattern = regexconverted;
@@ -14249,62 +19708,66 @@ class SettingTab extends obsidian.PluginSettingTab {
                 yield this.plugin.saveSettings();
             }
         })));
-        containerEl.createEl("h3", { text: "Orphaned attachments" });
-        new obsidian.Setting(containerEl)
-            .setName("Remove files completely")
-            .setDesc("Do not move orphaned files into the garbage can.")
+        // --- Section 4: Orphaned attachments ---
+        const elOrphans = panels[3];
+        new obsidian.Setting(elOrphans)
+            .setName(translate("Remove files completely"))
+            .setDesc(translate("Do not move orphaned files into the garbage can."))
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.removeOrphansCompl)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.removeOrphansCompl = value;
             yield this.plugin.saveSettings();
         })));
-        containerEl.createEl("h3", { text: "Media folder settings" });
-        new obsidian.Setting(containerEl)
-            .setName("How to write paths in tags")
-            .setDesc("Select whether to write full paths in tags or not.")
+        // --- Section 5: Media folder settings ---
+        const elMedia = panels[4];
+        new obsidian.Setting(elMedia)
+            .setName(translate("How to write paths in tags"))
+            .setDesc(translate("Select whether to write full paths in tags or not."))
             .addDropdown((text) => text
-            .addOption("fullDirPath", "Full path")
-            .addOption("onlyRelative", "Relative to note")
-            .addOption("baseFileName", "Only filename")
+            .addOption("fullDirPath", translate("Full path"))
+            .addOption("onlyRelative", translate("Relative to note"))
+            .addOption("baseFileName", translate("Only filename"))
             .setValue(this.plugin.settings.pathInTags)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.pathInTags = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Date format")
-            .setDesc("Date format for ${date} variable. E.g. \
-                 | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \
-                 | dddd  (Wednesday)\
-                 | MMM Do YY  (Mar 20th 24)")
-            .addText((text) => text.setValue(this.plugin.settings.DateFormat).onChange((value) => __awaiter(this, void 0, void 0, function* () {
-            if (value.match(/(\)|\(|\"|\'|\#|\]|\[|\:|\>|\<|\*|\|)/g) !== null) {
-                displayError("Unsafe folder name! Some chars are forbidden in some filesystems.");
+        new obsidian.Setting(elMedia)
+            .setName(translate("Date format"))
+            .setDesc(translate("Date format for ${date} variable. E.g. \
+                  | MMMM Do YYYY, h:mm:ss a (March 20th 2024, 10:54:46 am) \
+                  | dddd  (Wednesday)\
+                  | MMM Do YY  (Mar 20th 24)"))
+            .addText((text) => text
+            .setValue(this.plugin.settings.DateFormat)
+            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+            if (value.match(/(\)|\(|\"|\'|\#|\]|\[|:|\>|\<|\*|\|)/g) !== null) {
+                displayError(translate("Unsafe folder name! Some chars are forbidden in some filesystems."));
                 return;
             }
             this.plugin.settings.DateFormat = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Folder to save new attachments")
-            .setDesc("Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}")
+        new obsidian.Setting(elMedia)
+            .setName(translate("Folder to save new attachments"))
+            .setDesc(translate("Select where all new attachments will be saved.\nYou can use templates e.g. _resouces/${date}/${notename}"))
             .addDropdown((text) => text
-            .addOption("obsFolder", "Copy Obsidian settings")
-            .addOption("inFolderBelow", "In the root folder specified below")
-            .addOption("nextToNoteS", "Next to note in the folder specified below")
+            .addOption("obsFolder", translate("Copy Obsidian settings"))
+            .addOption("inFolderBelow", translate("In the root folder specified below"))
+            .addOption("nextToNoteS", translate("Next to note in the folder specified below"))
             .setValue(this.plugin.settings.saveAttE)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
             this.plugin.settings.saveAttE = value;
             this.displSw(containerEl);
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Move/delete/rename media folder")
-            .setDesc("Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \
+        new obsidian.Setting(elMedia)
+            .setName(translate("Move/delete/rename media folder"))
+            .setDesc(translate("Rename or move this folder to the obsidian or system garbage can when the associated note is deleted/renamed/moved. \
                   This setting takes effect only if the path contains ${notename} template at the end\
                   and the options 'Next to note in the folder specified below' / 'Relative to note' are selected.\
-                  Use this setting at your own risk.")
+                  Use this setting at your own risk."))
             .setClass("media_folder_set")
             .addToggle((toggle) => toggle
             .setValue(this.plugin.settings.removeMediaFolder)
@@ -14312,30 +19775,51 @@ class SettingTab extends obsidian.PluginSettingTab {
             this.plugin.settings.removeMediaFolder = value;
             yield this.plugin.saveSettings();
         })));
-        new obsidian.Setting(containerEl)
-            .setName("Media folder")
-            .setDesc("Folder to keep all downloaded media files.")
+        new obsidian.Setting(elMedia)
+            .setName(translate("Media folder"))
+            .setDesc(translate("Folder to keep all downloaded media files."))
             .setClass("media_folder_set")
             .addText((text) => text
             .setValue(this.plugin.settings.mediaRootDir)
             .onChange((value) => __awaiter(this, void 0, void 0, function* () {
-            if (value.match(/(\)|\(|\"|\'|\#|\]|\[|\:|\>|\<|\*|\|)/g) !== null) {
-                displayError("Unsafe folder name! Some chars are forbidden in some filesystems.");
+            if (value.match(/(\)|\(|\"|\'|\#|\]|\[|:|\>|\<|\*|\|)/g) !== null) {
+                displayError(translate("Unsafe folder name! Some chars are forbidden in some filesystems."));
                 return;
             }
             this.plugin.settings.mediaRootDir = value;
             yield this.plugin.saveSettings();
         })));
-        containerEl.createEl("h3", { text: "Troubleshooting" });
-        new obsidian.Setting(containerEl)
-            .setName("Debug")
-            .setDesc("Enable debug output to console.")
-            .addToggle((toggle) => toggle
-            .setValue(VERBOSE)
-            .onChange((value) => __awaiter(this, void 0, void 0, function* () {
+        // --- Section 6: Troubleshooting ---
+        const elTroubleshoot = panels[5];
+        new obsidian.Setting(elTroubleshoot)
+            .setName(translate("Debug"))
+            .setDesc(translate("Enable debug output to console."))
+            .addToggle((toggle) => toggle.setValue(VERBOSE).onChange((value) => __awaiter(this, void 0, void 0, function* () {
             setDebug(value);
             yield this.plugin.saveSettings();
         })));
+        // --- Section 7: Support ---
+        const elSupport = panels[6];
+        const supportCard = elSupport.createDiv("settings-support-card");
+        supportCard.createEl("div", {
+            cls: "settings-support-icon",
+            text: "☕",
+        });
+        // h2 inside custom support card — Setting.setHeading() would break the card layout
+        supportCard.createEl("h2", {
+            cls: "settings-support-title",
+            text: translate("Enjoying this plugin?"),
+        });
+        supportCard.createEl("p", {
+            cls: "settings-support-desc",
+            text: translate("If Local Images Plus makes your Obsidian workflow better, consider supporting its development. Every coffee helps keep this project alive!"),
+        });
+        const bmcLink = supportCard.createEl("a", {
+            cls: "settings-support-btn",
+            href: "https://www.buymeacoffee.com/sergeikorneev",
+        });
+        bmcLink.setAttribute("target", "_blank");
+        bmcLink.setText("☕  " + translate("Buy me a coffee"));
         this.displSw(containerEl);
     }
 }
@@ -14655,5737 +20139,71 @@ var asyncLock = lib;
 
 var AsyncLock = /*@__PURE__*/getDefaultExportFromCjs(asyncLock);
 
-var moment$1 = {exports: {}};
-
-moment$1.exports;
-
-(function (module, exports) {
-(function (global, factory) {
-	    module.exports = factory() ;
-	}(commonjsGlobal, (function () {
-	    var hookCallback;
-
-	    function hooks() {
-	        return hookCallback.apply(null, arguments);
-	    }
-
-	    // This is done to register the method called with moment()
-	    // without creating circular dependencies.
-	    function setHookCallback(callback) {
-	        hookCallback = callback;
-	    }
-
-	    function isArray(input) {
-	        return (
-	            input instanceof Array ||
-	            Object.prototype.toString.call(input) === '[object Array]'
-	        );
-	    }
-
-	    function isObject(input) {
-	        // IE8 will treat undefined and null as object if it wasn't for
-	        // input != null
-	        return (
-	            input != null &&
-	            Object.prototype.toString.call(input) === '[object Object]'
-	        );
-	    }
-
-	    function hasOwnProp(a, b) {
-	        return Object.prototype.hasOwnProperty.call(a, b);
-	    }
-
-	    function isObjectEmpty(obj) {
-	        if (Object.getOwnPropertyNames) {
-	            return Object.getOwnPropertyNames(obj).length === 0;
-	        } else {
-	            var k;
-	            for (k in obj) {
-	                if (hasOwnProp(obj, k)) {
-	                    return false;
-	                }
-	            }
-	            return true;
-	        }
-	    }
-
-	    function isUndefined(input) {
-	        return input === void 0;
-	    }
-
-	    function isNumber(input) {
-	        return (
-	            typeof input === 'number' ||
-	            Object.prototype.toString.call(input) === '[object Number]'
-	        );
-	    }
-
-	    function isDate(input) {
-	        return (
-	            input instanceof Date ||
-	            Object.prototype.toString.call(input) === '[object Date]'
-	        );
-	    }
-
-	    function map(arr, fn) {
-	        var res = [],
-	            i,
-	            arrLen = arr.length;
-	        for (i = 0; i < arrLen; ++i) {
-	            res.push(fn(arr[i], i));
-	        }
-	        return res;
-	    }
-
-	    function extend(a, b) {
-	        for (var i in b) {
-	            if (hasOwnProp(b, i)) {
-	                a[i] = b[i];
-	            }
-	        }
-
-	        if (hasOwnProp(b, 'toString')) {
-	            a.toString = b.toString;
-	        }
-
-	        if (hasOwnProp(b, 'valueOf')) {
-	            a.valueOf = b.valueOf;
-	        }
-
-	        return a;
-	    }
-
-	    function createUTC(input, format, locale, strict) {
-	        return createLocalOrUTC(input, format, locale, strict, true).utc();
-	    }
-
-	    function defaultParsingFlags() {
-	        // We need to deep clone this object.
-	        return {
-	            empty: false,
-	            unusedTokens: [],
-	            unusedInput: [],
-	            overflow: -2,
-	            charsLeftOver: 0,
-	            nullInput: false,
-	            invalidEra: null,
-	            invalidMonth: null,
-	            invalidFormat: false,
-	            userInvalidated: false,
-	            iso: false,
-	            parsedDateParts: [],
-	            era: null,
-	            meridiem: null,
-	            rfc2822: false,
-	            weekdayMismatch: false,
-	        };
-	    }
-
-	    function getParsingFlags(m) {
-	        if (m._pf == null) {
-	            m._pf = defaultParsingFlags();
-	        }
-	        return m._pf;
-	    }
-
-	    var some;
-	    if (Array.prototype.some) {
-	        some = Array.prototype.some;
-	    } else {
-	        some = function (fun) {
-	            var t = Object(this),
-	                len = t.length >>> 0,
-	                i;
-
-	            for (i = 0; i < len; i++) {
-	                if (i in t && fun.call(this, t[i], i, t)) {
-	                    return true;
-	                }
-	            }
-
-	            return false;
-	        };
-	    }
-
-	    function isValid(m) {
-	        var flags = null,
-	            parsedParts = false,
-	            isNowValid = m._d && !isNaN(m._d.getTime());
-	        if (isNowValid) {
-	            flags = getParsingFlags(m);
-	            parsedParts = some.call(flags.parsedDateParts, function (i) {
-	                return i != null;
-	            });
-	            isNowValid =
-	                flags.overflow < 0 &&
-	                !flags.empty &&
-	                !flags.invalidEra &&
-	                !flags.invalidMonth &&
-	                !flags.invalidWeekday &&
-	                !flags.weekdayMismatch &&
-	                !flags.nullInput &&
-	                !flags.invalidFormat &&
-	                !flags.userInvalidated &&
-	                (!flags.meridiem || (flags.meridiem && parsedParts));
-	            if (m._strict) {
-	                isNowValid =
-	                    isNowValid &&
-	                    flags.charsLeftOver === 0 &&
-	                    flags.unusedTokens.length === 0 &&
-	                    flags.bigHour === undefined;
-	            }
-	        }
-	        if (Object.isFrozen == null || !Object.isFrozen(m)) {
-	            m._isValid = isNowValid;
-	        } else {
-	            return isNowValid;
-	        }
-	        return m._isValid;
-	    }
-
-	    function createInvalid(flags) {
-	        var m = createUTC(NaN);
-	        if (flags != null) {
-	            extend(getParsingFlags(m), flags);
-	        } else {
-	            getParsingFlags(m).userInvalidated = true;
-	        }
-
-	        return m;
-	    }
-
-	    // Plugins that add properties should also add the key here (null value),
-	    // so we can properly clone ourselves.
-	    var momentProperties = (hooks.momentProperties = []),
-	        updateInProgress = false;
-
-	    function copyConfig(to, from) {
-	        var i,
-	            prop,
-	            val,
-	            momentPropertiesLen = momentProperties.length;
-
-	        if (!isUndefined(from._isAMomentObject)) {
-	            to._isAMomentObject = from._isAMomentObject;
-	        }
-	        if (!isUndefined(from._i)) {
-	            to._i = from._i;
-	        }
-	        if (!isUndefined(from._f)) {
-	            to._f = from._f;
-	        }
-	        if (!isUndefined(from._l)) {
-	            to._l = from._l;
-	        }
-	        if (!isUndefined(from._strict)) {
-	            to._strict = from._strict;
-	        }
-	        if (!isUndefined(from._tzm)) {
-	            to._tzm = from._tzm;
-	        }
-	        if (!isUndefined(from._isUTC)) {
-	            to._isUTC = from._isUTC;
-	        }
-	        if (!isUndefined(from._offset)) {
-	            to._offset = from._offset;
-	        }
-	        if (!isUndefined(from._pf)) {
-	            to._pf = getParsingFlags(from);
-	        }
-	        if (!isUndefined(from._locale)) {
-	            to._locale = from._locale;
-	        }
-
-	        if (momentPropertiesLen > 0) {
-	            for (i = 0; i < momentPropertiesLen; i++) {
-	                prop = momentProperties[i];
-	                val = from[prop];
-	                if (!isUndefined(val)) {
-	                    to[prop] = val;
-	                }
-	            }
-	        }
-
-	        return to;
-	    }
-
-	    // Moment prototype object
-	    function Moment(config) {
-	        copyConfig(this, config);
-	        this._d = new Date(config._d != null ? config._d.getTime() : NaN);
-	        if (!this.isValid()) {
-	            this._d = new Date(NaN);
-	        }
-	        // Prevent infinite loop in case updateOffset creates new moment
-	        // objects.
-	        if (updateInProgress === false) {
-	            updateInProgress = true;
-	            hooks.updateOffset(this);
-	            updateInProgress = false;
-	        }
-	    }
-
-	    function isMoment(obj) {
-	        return (
-	            obj instanceof Moment || (obj != null && obj._isAMomentObject != null)
-	        );
-	    }
-
-	    function warn(msg) {
-	        if (
-	            hooks.suppressDeprecationWarnings === false &&
-	            typeof console !== 'undefined' &&
-	            console.warn
-	        ) {
-	            console.warn('Deprecation warning: ' + msg);
-	        }
-	    }
-
-	    function deprecate(msg, fn) {
-	        var firstTime = true;
-
-	        return extend(function () {
-	            if (hooks.deprecationHandler != null) {
-	                hooks.deprecationHandler(null, msg);
-	            }
-	            if (firstTime) {
-	                var args = [],
-	                    arg,
-	                    i,
-	                    key,
-	                    argLen = arguments.length;
-	                for (i = 0; i < argLen; i++) {
-	                    arg = '';
-	                    if (typeof arguments[i] === 'object') {
-	                        arg += '\n[' + i + '] ';
-	                        for (key in arguments[0]) {
-	                            if (hasOwnProp(arguments[0], key)) {
-	                                arg += key + ': ' + arguments[0][key] + ', ';
-	                            }
-	                        }
-	                        arg = arg.slice(0, -2); // Remove trailing comma and space
-	                    } else {
-	                        arg = arguments[i];
-	                    }
-	                    args.push(arg);
-	                }
-	                warn(
-	                    msg +
-	                        '\nArguments: ' +
-	                        Array.prototype.slice.call(args).join('') +
-	                        '\n' +
-	                        new Error().stack
-	                );
-	                firstTime = false;
-	            }
-	            return fn.apply(this, arguments);
-	        }, fn);
-	    }
-
-	    var deprecations = {};
-
-	    function deprecateSimple(name, msg) {
-	        if (hooks.deprecationHandler != null) {
-	            hooks.deprecationHandler(name, msg);
-	        }
-	        if (!deprecations[name]) {
-	            warn(msg);
-	            deprecations[name] = true;
-	        }
-	    }
-
-	    hooks.suppressDeprecationWarnings = false;
-	    hooks.deprecationHandler = null;
-
-	    function isFunction(input) {
-	        return (
-	            (typeof Function !== 'undefined' && input instanceof Function) ||
-	            Object.prototype.toString.call(input) === '[object Function]'
-	        );
-	    }
-
-	    function set(config) {
-	        var prop, i;
-	        for (i in config) {
-	            if (hasOwnProp(config, i)) {
-	                prop = config[i];
-	                if (isFunction(prop)) {
-	                    this[i] = prop;
-	                } else {
-	                    this['_' + i] = prop;
-	                }
-	            }
-	        }
-	        this._config = config;
-	        // Lenient ordinal parsing accepts just a number in addition to
-	        // number + (possibly) stuff coming from _dayOfMonthOrdinalParse.
-	        // TODO: Remove "ordinalParse" fallback in next major release.
-	        this._dayOfMonthOrdinalParseLenient = new RegExp(
-	            (this._dayOfMonthOrdinalParse.source || this._ordinalParse.source) +
-	                '|' +
-	                /\d{1,2}/.source
-	        );
-	    }
-
-	    function mergeConfigs(parentConfig, childConfig) {
-	        var res = extend({}, parentConfig),
-	            prop;
-	        for (prop in childConfig) {
-	            if (hasOwnProp(childConfig, prop)) {
-	                if (isObject(parentConfig[prop]) && isObject(childConfig[prop])) {
-	                    res[prop] = {};
-	                    extend(res[prop], parentConfig[prop]);
-	                    extend(res[prop], childConfig[prop]);
-	                } else if (childConfig[prop] != null) {
-	                    res[prop] = childConfig[prop];
-	                } else {
-	                    delete res[prop];
-	                }
-	            }
-	        }
-	        for (prop in parentConfig) {
-	            if (
-	                hasOwnProp(parentConfig, prop) &&
-	                !hasOwnProp(childConfig, prop) &&
-	                isObject(parentConfig[prop])
-	            ) {
-	                // make sure changes to properties don't modify parent config
-	                res[prop] = extend({}, res[prop]);
-	            }
-	        }
-	        return res;
-	    }
-
-	    function Locale(config) {
-	        if (config != null) {
-	            this.set(config);
-	        }
-	    }
-
-	    var keys;
-
-	    if (Object.keys) {
-	        keys = Object.keys;
-	    } else {
-	        keys = function (obj) {
-	            var i,
-	                res = [];
-	            for (i in obj) {
-	                if (hasOwnProp(obj, i)) {
-	                    res.push(i);
-	                }
-	            }
-	            return res;
-	        };
-	    }
-
-	    var defaultCalendar = {
-	        sameDay: '[Today at] LT',
-	        nextDay: '[Tomorrow at] LT',
-	        nextWeek: 'dddd [at] LT',
-	        lastDay: '[Yesterday at] LT',
-	        lastWeek: '[Last] dddd [at] LT',
-	        sameElse: 'L',
-	    };
-
-	    function calendar(key, mom, now) {
-	        var output = this._calendar[key] || this._calendar['sameElse'];
-	        return isFunction(output) ? output.call(mom, now) : output;
-	    }
-
-	    function zeroFill(number, targetLength, forceSign) {
-	        var absNumber = '' + Math.abs(number),
-	            zerosToFill = targetLength - absNumber.length,
-	            sign = number >= 0;
-	        return (
-	            (sign ? (forceSign ? '+' : '') : '-') +
-	            Math.pow(10, Math.max(0, zerosToFill)).toString().substr(1) +
-	            absNumber
-	        );
-	    }
-
-	    var formattingTokens =
-	            /(\[[^\[]*\])|(\\)?([Hh]mm(ss)?|Mo|MM?M?M?|Do|DDDo|DD?D?D?|ddd?d?|do?|w[o|w]?|W[o|W]?|Qo?|N{1,5}|YYYYYY|YYYYY|YYYY|YY|y{2,4}|yo?|gg(ggg?)?|GG(GGG?)?|e|E|a|A|hh?|HH?|kk?|mm?|ss?|S{1,9}|x|X|zz?|ZZ?|.)/g,
-	        localFormattingTokens = /(\[[^\[]*\])|(\\)?(LTS|LT|LL?L?L?|l{1,4})/g,
-	        formatFunctions = {},
-	        formatTokenFunctions = {};
-
-	    // token:    'M'
-	    // padded:   ['MM', 2]
-	    // ordinal:  'Mo'
-	    // callback: function () { this.month() + 1 }
-	    function addFormatToken(token, padded, ordinal, callback) {
-	        var func = callback;
-	        if (typeof callback === 'string') {
-	            func = function () {
-	                return this[callback]();
-	            };
-	        }
-	        if (token) {
-	            formatTokenFunctions[token] = func;
-	        }
-	        if (padded) {
-	            formatTokenFunctions[padded[0]] = function () {
-	                return zeroFill(func.apply(this, arguments), padded[1], padded[2]);
-	            };
-	        }
-	        if (ordinal) {
-	            formatTokenFunctions[ordinal] = function () {
-	                return this.localeData().ordinal(
-	                    func.apply(this, arguments),
-	                    token
-	                );
-	            };
-	        }
-	    }
-
-	    function removeFormattingTokens(input) {
-	        if (input.match(/\[[\s\S]/)) {
-	            return input.replace(/^\[|\]$/g, '');
-	        }
-	        return input.replace(/\\/g, '');
-	    }
-
-	    function makeFormatFunction(format) {
-	        var array = format.match(formattingTokens),
-	            i,
-	            length;
-
-	        for (i = 0, length = array.length; i < length; i++) {
-	            if (formatTokenFunctions[array[i]]) {
-	                array[i] = formatTokenFunctions[array[i]];
-	            } else {
-	                array[i] = removeFormattingTokens(array[i]);
-	            }
-	        }
-
-	        return function (mom) {
-	            var output = '',
-	                i;
-	            for (i = 0; i < length; i++) {
-	                output += isFunction(array[i])
-	                    ? array[i].call(mom, format)
-	                    : array[i];
-	            }
-	            return output;
-	        };
-	    }
-
-	    // format date using native date object
-	    function formatMoment(m, format) {
-	        if (!m.isValid()) {
-	            return m.localeData().invalidDate();
-	        }
-
-	        format = expandFormat(format, m.localeData());
-	        formatFunctions[format] =
-	            formatFunctions[format] || makeFormatFunction(format);
-
-	        return formatFunctions[format](m);
-	    }
-
-	    function expandFormat(format, locale) {
-	        var i = 5;
-
-	        function replaceLongDateFormatTokens(input) {
-	            return locale.longDateFormat(input) || input;
-	        }
-
-	        localFormattingTokens.lastIndex = 0;
-	        while (i >= 0 && localFormattingTokens.test(format)) {
-	            format = format.replace(
-	                localFormattingTokens,
-	                replaceLongDateFormatTokens
-	            );
-	            localFormattingTokens.lastIndex = 0;
-	            i -= 1;
-	        }
-
-	        return format;
-	    }
-
-	    var defaultLongDateFormat = {
-	        LTS: 'h:mm:ss A',
-	        LT: 'h:mm A',
-	        L: 'MM/DD/YYYY',
-	        LL: 'MMMM D, YYYY',
-	        LLL: 'MMMM D, YYYY h:mm A',
-	        LLLL: 'dddd, MMMM D, YYYY h:mm A',
-	    };
-
-	    function longDateFormat(key) {
-	        var format = this._longDateFormat[key],
-	            formatUpper = this._longDateFormat[key.toUpperCase()];
-
-	        if (format || !formatUpper) {
-	            return format;
-	        }
-
-	        this._longDateFormat[key] = formatUpper
-	            .match(formattingTokens)
-	            .map(function (tok) {
-	                if (
-	                    tok === 'MMMM' ||
-	                    tok === 'MM' ||
-	                    tok === 'DD' ||
-	                    tok === 'dddd'
-	                ) {
-	                    return tok.slice(1);
-	                }
-	                return tok;
-	            })
-	            .join('');
-
-	        return this._longDateFormat[key];
-	    }
-
-	    var defaultInvalidDate = 'Invalid date';
-
-	    function invalidDate() {
-	        return this._invalidDate;
-	    }
-
-	    var defaultOrdinal = '%d',
-	        defaultDayOfMonthOrdinalParse = /\d{1,2}/;
-
-	    function ordinal(number) {
-	        return this._ordinal.replace('%d', number);
-	    }
-
-	    var defaultRelativeTime = {
-	        future: 'in %s',
-	        past: '%s ago',
-	        s: 'a few seconds',
-	        ss: '%d seconds',
-	        m: 'a minute',
-	        mm: '%d minutes',
-	        h: 'an hour',
-	        hh: '%d hours',
-	        d: 'a day',
-	        dd: '%d days',
-	        w: 'a week',
-	        ww: '%d weeks',
-	        M: 'a month',
-	        MM: '%d months',
-	        y: 'a year',
-	        yy: '%d years',
-	    };
-
-	    function relativeTime(number, withoutSuffix, string, isFuture) {
-	        var output = this._relativeTime[string];
-	        return isFunction(output)
-	            ? output(number, withoutSuffix, string, isFuture)
-	            : output.replace(/%d/i, number);
-	    }
-
-	    function pastFuture(diff, output) {
-	        var format = this._relativeTime[diff > 0 ? 'future' : 'past'];
-	        return isFunction(format) ? format(output) : format.replace(/%s/i, output);
-	    }
-
-	    var aliases = {
-	        D: 'date',
-	        dates: 'date',
-	        date: 'date',
-	        d: 'day',
-	        days: 'day',
-	        day: 'day',
-	        e: 'weekday',
-	        weekdays: 'weekday',
-	        weekday: 'weekday',
-	        E: 'isoWeekday',
-	        isoweekdays: 'isoWeekday',
-	        isoweekday: 'isoWeekday',
-	        DDD: 'dayOfYear',
-	        dayofyears: 'dayOfYear',
-	        dayofyear: 'dayOfYear',
-	        h: 'hour',
-	        hours: 'hour',
-	        hour: 'hour',
-	        ms: 'millisecond',
-	        milliseconds: 'millisecond',
-	        millisecond: 'millisecond',
-	        m: 'minute',
-	        minutes: 'minute',
-	        minute: 'minute',
-	        M: 'month',
-	        months: 'month',
-	        month: 'month',
-	        Q: 'quarter',
-	        quarters: 'quarter',
-	        quarter: 'quarter',
-	        s: 'second',
-	        seconds: 'second',
-	        second: 'second',
-	        gg: 'weekYear',
-	        weekyears: 'weekYear',
-	        weekyear: 'weekYear',
-	        GG: 'isoWeekYear',
-	        isoweekyears: 'isoWeekYear',
-	        isoweekyear: 'isoWeekYear',
-	        w: 'week',
-	        weeks: 'week',
-	        week: 'week',
-	        W: 'isoWeek',
-	        isoweeks: 'isoWeek',
-	        isoweek: 'isoWeek',
-	        y: 'year',
-	        years: 'year',
-	        year: 'year',
-	    };
-
-	    function normalizeUnits(units) {
-	        return typeof units === 'string'
-	            ? aliases[units] || aliases[units.toLowerCase()]
-	            : undefined;
-	    }
-
-	    function normalizeObjectUnits(inputObject) {
-	        var normalizedInput = {},
-	            normalizedProp,
-	            prop;
-
-	        for (prop in inputObject) {
-	            if (hasOwnProp(inputObject, prop)) {
-	                normalizedProp = normalizeUnits(prop);
-	                if (normalizedProp) {
-	                    normalizedInput[normalizedProp] = inputObject[prop];
-	                }
-	            }
-	        }
-
-	        return normalizedInput;
-	    }
-
-	    var priorities = {
-	        date: 9,
-	        day: 11,
-	        weekday: 11,
-	        isoWeekday: 11,
-	        dayOfYear: 4,
-	        hour: 13,
-	        millisecond: 16,
-	        minute: 14,
-	        month: 8,
-	        quarter: 7,
-	        second: 15,
-	        weekYear: 1,
-	        isoWeekYear: 1,
-	        week: 5,
-	        isoWeek: 5,
-	        year: 1,
-	    };
-
-	    function getPrioritizedUnits(unitsObj) {
-	        var units = [],
-	            u;
-	        for (u in unitsObj) {
-	            if (hasOwnProp(unitsObj, u)) {
-	                units.push({ unit: u, priority: priorities[u] });
-	            }
-	        }
-	        units.sort(function (a, b) {
-	            return a.priority - b.priority;
-	        });
-	        return units;
-	    }
-
-	    var match1 = /\d/, //       0 - 9
-	        match2 = /\d\d/, //      00 - 99
-	        match3 = /\d{3}/, //     000 - 999
-	        match4 = /\d{4}/, //    0000 - 9999
-	        match6 = /[+-]?\d{6}/, // -999999 - 999999
-	        match1to2 = /\d\d?/, //       0 - 99
-	        match3to4 = /\d\d\d\d?/, //     999 - 9999
-	        match5to6 = /\d\d\d\d\d\d?/, //   99999 - 999999
-	        match1to3 = /\d{1,3}/, //       0 - 999
-	        match1to4 = /\d{1,4}/, //       0 - 9999
-	        match1to6 = /[+-]?\d{1,6}/, // -999999 - 999999
-	        matchUnsigned = /\d+/, //       0 - inf
-	        matchSigned = /[+-]?\d+/, //    -inf - inf
-	        matchOffset = /Z|[+-]\d\d:?\d\d/gi, // +00:00 -00:00 +0000 -0000 or Z
-	        matchShortOffset = /Z|[+-]\d\d(?::?\d\d)?/gi, // +00 -00 +00:00 -00:00 +0000 -0000 or Z
-	        matchTimestamp = /[+-]?\d+(\.\d{1,3})?/, // 123456789 123456789.123
-	        // any word (or two) characters or numbers including two/three word month in arabic.
-	        // includes scottish gaelic two word and hyphenated months
-	        matchWord =
-	            /[0-9]{0,256}['a-z\u00A0-\u05FF\u0700-\uD7FF\uF900-\uFDCF\uFDF0-\uFF07\uFF10-\uFFEF]{1,256}|[\u0600-\u06FF\/]{1,256}(\s*?[\u0600-\u06FF]{1,256}){1,2}/i,
-	        match1to2NoLeadingZero = /^[1-9]\d?/, //         1-99
-	        match1to2HasZero = /^([1-9]\d|\d)/, //           0-99
-	        regexes;
-
-	    regexes = {};
-
-	    function addRegexToken(token, regex, strictRegex) {
-	        regexes[token] = isFunction(regex)
-	            ? regex
-	            : function (isStrict, localeData) {
-	                  return isStrict && strictRegex ? strictRegex : regex;
-	              };
-	    }
-
-	    function getParseRegexForToken(token, config) {
-	        if (!hasOwnProp(regexes, token)) {
-	            return new RegExp(unescapeFormat(token));
-	        }
-
-	        return regexes[token](config._strict, config._locale);
-	    }
-
-	    // Code from http://stackoverflow.com/questions/3561493/is-there-a-regexp-escape-function-in-javascript
-	    function unescapeFormat(s) {
-	        return regexEscape(
-	            s
-	                .replace('\\', '')
-	                .replace(
-	                    /\\(\[)|\\(\])|\[([^\]\[]*)\]|\\(.)/g,
-	                    function (matched, p1, p2, p3, p4) {
-	                        return p1 || p2 || p3 || p4;
-	                    }
-	                )
-	        );
-	    }
-
-	    function regexEscape(s) {
-	        return s.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-	    }
-
-	    function absFloor(number) {
-	        if (number < 0) {
-	            // -0 -> 0
-	            return Math.ceil(number) || 0;
-	        } else {
-	            return Math.floor(number);
-	        }
-	    }
-
-	    function toInt(argumentForCoercion) {
-	        var coercedNumber = +argumentForCoercion,
-	            value = 0;
-
-	        if (coercedNumber !== 0 && isFinite(coercedNumber)) {
-	            value = absFloor(coercedNumber);
-	        }
-
-	        return value;
-	    }
-
-	    var tokens = {};
-
-	    function addParseToken(token, callback) {
-	        var i,
-	            func = callback,
-	            tokenLen;
-	        if (typeof token === 'string') {
-	            token = [token];
-	        }
-	        if (isNumber(callback)) {
-	            func = function (input, array) {
-	                array[callback] = toInt(input);
-	            };
-	        }
-	        tokenLen = token.length;
-	        for (i = 0; i < tokenLen; i++) {
-	            tokens[token[i]] = func;
-	        }
-	    }
-
-	    function addWeekParseToken(token, callback) {
-	        addParseToken(token, function (input, array, config, token) {
-	            config._w = config._w || {};
-	            callback(input, config._w, config, token);
-	        });
-	    }
-
-	    function addTimeToArrayFromToken(token, input, config) {
-	        if (input != null && hasOwnProp(tokens, token)) {
-	            tokens[token](input, config._a, config, token);
-	        }
-	    }
-
-	    function isLeapYear(year) {
-	        return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-	    }
-
-	    var YEAR = 0,
-	        MONTH = 1,
-	        DATE = 2,
-	        HOUR = 3,
-	        MINUTE = 4,
-	        SECOND = 5,
-	        MILLISECOND = 6,
-	        WEEK = 7,
-	        WEEKDAY = 8;
-
-	    // FORMATTING
-
-	    addFormatToken('Y', 0, 0, function () {
-	        var y = this.year();
-	        return y <= 9999 ? zeroFill(y, 4) : '+' + y;
-	    });
-
-	    addFormatToken(0, ['YY', 2], 0, function () {
-	        return this.year() % 100;
-	    });
-
-	    addFormatToken(0, ['YYYY', 4], 0, 'year');
-	    addFormatToken(0, ['YYYYY', 5], 0, 'year');
-	    addFormatToken(0, ['YYYYYY', 6, true], 0, 'year');
-
-	    // PARSING
-
-	    addRegexToken('Y', matchSigned);
-	    addRegexToken('YY', match1to2, match2);
-	    addRegexToken('YYYY', match1to4, match4);
-	    addRegexToken('YYYYY', match1to6, match6);
-	    addRegexToken('YYYYYY', match1to6, match6);
-
-	    addParseToken(['YYYYY', 'YYYYYY'], YEAR);
-	    addParseToken('YYYY', function (input, array) {
-	        array[YEAR] =
-	            input.length === 2 ? hooks.parseTwoDigitYear(input) : toInt(input);
-	    });
-	    addParseToken('YY', function (input, array) {
-	        array[YEAR] = hooks.parseTwoDigitYear(input);
-	    });
-	    addParseToken('Y', function (input, array) {
-	        array[YEAR] = parseInt(input, 10);
-	    });
-
-	    // HELPERS
-
-	    function daysInYear(year) {
-	        return isLeapYear(year) ? 366 : 365;
-	    }
-
-	    // HOOKS
-
-	    hooks.parseTwoDigitYear = function (input) {
-	        return toInt(input) + (toInt(input) > 68 ? 1900 : 2000);
-	    };
-
-	    // MOMENTS
-
-	    var getSetYear = makeGetSet('FullYear', true);
-
-	    function getIsLeapYear() {
-	        return isLeapYear(this.year());
-	    }
-
-	    function makeGetSet(unit, keepTime) {
-	        return function (value) {
-	            if (value != null) {
-	                set$1(this, unit, value);
-	                hooks.updateOffset(this, keepTime);
-	                return this;
-	            } else {
-	                return get(this, unit);
-	            }
-	        };
-	    }
-
-	    function get(mom, unit) {
-	        if (!mom.isValid()) {
-	            return NaN;
-	        }
-
-	        var d = mom._d,
-	            isUTC = mom._isUTC;
-
-	        switch (unit) {
-	            case 'Milliseconds':
-	                return isUTC ? d.getUTCMilliseconds() : d.getMilliseconds();
-	            case 'Seconds':
-	                return isUTC ? d.getUTCSeconds() : d.getSeconds();
-	            case 'Minutes':
-	                return isUTC ? d.getUTCMinutes() : d.getMinutes();
-	            case 'Hours':
-	                return isUTC ? d.getUTCHours() : d.getHours();
-	            case 'Date':
-	                return isUTC ? d.getUTCDate() : d.getDate();
-	            case 'Day':
-	                return isUTC ? d.getUTCDay() : d.getDay();
-	            case 'Month':
-	                return isUTC ? d.getUTCMonth() : d.getMonth();
-	            case 'FullYear':
-	                return isUTC ? d.getUTCFullYear() : d.getFullYear();
-	            default:
-	                return NaN; // Just in case
-	        }
-	    }
-
-	    function set$1(mom, unit, value) {
-	        var d, isUTC, year, month, date;
-
-	        if (!mom.isValid() || isNaN(value)) {
-	            return;
-	        }
-
-	        d = mom._d;
-	        isUTC = mom._isUTC;
-
-	        switch (unit) {
-	            case 'Milliseconds':
-	                return void (isUTC
-	                    ? d.setUTCMilliseconds(value)
-	                    : d.setMilliseconds(value));
-	            case 'Seconds':
-	                return void (isUTC ? d.setUTCSeconds(value) : d.setSeconds(value));
-	            case 'Minutes':
-	                return void (isUTC ? d.setUTCMinutes(value) : d.setMinutes(value));
-	            case 'Hours':
-	                return void (isUTC ? d.setUTCHours(value) : d.setHours(value));
-	            case 'Date':
-	                return void (isUTC ? d.setUTCDate(value) : d.setDate(value));
-	            // case 'Day': // Not real
-	            //    return void (isUTC ? d.setUTCDay(value) : d.setDay(value));
-	            // case 'Month': // Not used because we need to pass two variables
-	            //     return void (isUTC ? d.setUTCMonth(value) : d.setMonth(value));
-	            case 'FullYear':
-	                break; // See below ...
-	            default:
-	                return; // Just in case
-	        }
-
-	        year = value;
-	        month = mom.month();
-	        date = mom.date();
-	        date = date === 29 && month === 1 && !isLeapYear(year) ? 28 : date;
-	        void (isUTC
-	            ? d.setUTCFullYear(year, month, date)
-	            : d.setFullYear(year, month, date));
-	    }
-
-	    // MOMENTS
-
-	    function stringGet(units) {
-	        units = normalizeUnits(units);
-	        if (isFunction(this[units])) {
-	            return this[units]();
-	        }
-	        return this;
-	    }
-
-	    function stringSet(units, value) {
-	        if (typeof units === 'object') {
-	            units = normalizeObjectUnits(units);
-	            var prioritized = getPrioritizedUnits(units),
-	                i,
-	                prioritizedLen = prioritized.length;
-	            for (i = 0; i < prioritizedLen; i++) {
-	                this[prioritized[i].unit](units[prioritized[i].unit]);
-	            }
-	        } else {
-	            units = normalizeUnits(units);
-	            if (isFunction(this[units])) {
-	                return this[units](value);
-	            }
-	        }
-	        return this;
-	    }
-
-	    function mod(n, x) {
-	        return ((n % x) + x) % x;
-	    }
-
-	    var indexOf;
-
-	    if (Array.prototype.indexOf) {
-	        indexOf = Array.prototype.indexOf;
-	    } else {
-	        indexOf = function (o) {
-	            // I know
-	            var i;
-	            for (i = 0; i < this.length; ++i) {
-	                if (this[i] === o) {
-	                    return i;
-	                }
-	            }
-	            return -1;
-	        };
-	    }
-
-	    function daysInMonth(year, month) {
-	        if (isNaN(year) || isNaN(month)) {
-	            return NaN;
-	        }
-	        var modMonth = mod(month, 12);
-	        year += (month - modMonth) / 12;
-	        return modMonth === 1
-	            ? isLeapYear(year)
-	                ? 29
-	                : 28
-	            : 31 - ((modMonth % 7) % 2);
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('M', ['MM', 2], 'Mo', function () {
-	        return this.month() + 1;
-	    });
-
-	    addFormatToken('MMM', 0, 0, function (format) {
-	        return this.localeData().monthsShort(this, format);
-	    });
-
-	    addFormatToken('MMMM', 0, 0, function (format) {
-	        return this.localeData().months(this, format);
-	    });
-
-	    // PARSING
-
-	    addRegexToken('M', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('MM', match1to2, match2);
-	    addRegexToken('MMM', function (isStrict, locale) {
-	        return locale.monthsShortRegex(isStrict);
-	    });
-	    addRegexToken('MMMM', function (isStrict, locale) {
-	        return locale.monthsRegex(isStrict);
-	    });
-
-	    addParseToken(['M', 'MM'], function (input, array) {
-	        array[MONTH] = toInt(input) - 1;
-	    });
-
-	    addParseToken(['MMM', 'MMMM'], function (input, array, config, token) {
-	        var month = config._locale.monthsParse(input, token, config._strict);
-	        // if we didn't find a month name, mark the date as invalid.
-	        if (month != null) {
-	            array[MONTH] = month;
-	        } else {
-	            getParsingFlags(config).invalidMonth = input;
-	        }
-	    });
-
-	    // LOCALES
-
-	    var defaultLocaleMonths =
-	            'January_February_March_April_May_June_July_August_September_October_November_December'.split(
-	                '_'
-	            ),
-	        defaultLocaleMonthsShort =
-	            'Jan_Feb_Mar_Apr_May_Jun_Jul_Aug_Sep_Oct_Nov_Dec'.split('_'),
-	        MONTHS_IN_FORMAT = /D[oD]?(\[[^\[\]]*\]|\s)+MMMM?/,
-	        defaultMonthsShortRegex = matchWord,
-	        defaultMonthsRegex = matchWord;
-
-	    function localeMonths(m, format) {
-	        if (!m) {
-	            return isArray(this._months)
-	                ? this._months
-	                : this._months['standalone'];
-	        }
-	        return isArray(this._months)
-	            ? this._months[m.month()]
-	            : this._months[
-	                  (this._months.isFormat || MONTHS_IN_FORMAT).test(format)
-	                      ? 'format'
-	                      : 'standalone'
-	              ][m.month()];
-	    }
-
-	    function localeMonthsShort(m, format) {
-	        if (!m) {
-	            return isArray(this._monthsShort)
-	                ? this._monthsShort
-	                : this._monthsShort['standalone'];
-	        }
-	        return isArray(this._monthsShort)
-	            ? this._monthsShort[m.month()]
-	            : this._monthsShort[
-	                  MONTHS_IN_FORMAT.test(format) ? 'format' : 'standalone'
-	              ][m.month()];
-	    }
-
-	    function handleStrictParse(monthName, format, strict) {
-	        var i,
-	            ii,
-	            mom,
-	            llc = monthName.toLocaleLowerCase();
-	        if (!this._monthsParse) {
-	            // this is not used
-	            this._monthsParse = [];
-	            this._longMonthsParse = [];
-	            this._shortMonthsParse = [];
-	            for (i = 0; i < 12; ++i) {
-	                mom = createUTC([2000, i]);
-	                this._shortMonthsParse[i] = this.monthsShort(
-	                    mom,
-	                    ''
-	                ).toLocaleLowerCase();
-	                this._longMonthsParse[i] = this.months(mom, '').toLocaleLowerCase();
-	            }
-	        }
-
-	        if (strict) {
-	            if (format === 'MMM') {
-	                ii = indexOf.call(this._shortMonthsParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else {
-	                ii = indexOf.call(this._longMonthsParse, llc);
-	                return ii !== -1 ? ii : null;
-	            }
-	        } else {
-	            if (format === 'MMM') {
-	                ii = indexOf.call(this._shortMonthsParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._longMonthsParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else {
-	                ii = indexOf.call(this._longMonthsParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._shortMonthsParse, llc);
-	                return ii !== -1 ? ii : null;
-	            }
-	        }
-	    }
-
-	    function localeMonthsParse(monthName, format, strict) {
-	        var i, mom, regex;
-
-	        if (this._monthsParseExact) {
-	            return handleStrictParse.call(this, monthName, format, strict);
-	        }
-
-	        if (!this._monthsParse) {
-	            this._monthsParse = [];
-	            this._longMonthsParse = [];
-	            this._shortMonthsParse = [];
-	        }
-
-	        // TODO: add sorting
-	        // Sorting makes sure if one month (or abbr) is a prefix of another
-	        // see sorting in computeMonthsParse
-	        for (i = 0; i < 12; i++) {
-	            // make the regex if we don't have it already
-	            mom = createUTC([2000, i]);
-	            if (strict && !this._longMonthsParse[i]) {
-	                this._longMonthsParse[i] = new RegExp(
-	                    '^' + this.months(mom, '').replace('.', '') + '$',
-	                    'i'
-	                );
-	                this._shortMonthsParse[i] = new RegExp(
-	                    '^' + this.monthsShort(mom, '').replace('.', '') + '$',
-	                    'i'
-	                );
-	            }
-	            if (!strict && !this._monthsParse[i]) {
-	                regex =
-	                    '^' + this.months(mom, '') + '|^' + this.monthsShort(mom, '');
-	                this._monthsParse[i] = new RegExp(regex.replace('.', ''), 'i');
-	            }
-	            // test the regex
-	            if (
-	                strict &&
-	                format === 'MMMM' &&
-	                this._longMonthsParse[i].test(monthName)
-	            ) {
-	                return i;
-	            } else if (
-	                strict &&
-	                format === 'MMM' &&
-	                this._shortMonthsParse[i].test(monthName)
-	            ) {
-	                return i;
-	            } else if (!strict && this._monthsParse[i].test(monthName)) {
-	                return i;
-	            }
-	        }
-	    }
-
-	    // MOMENTS
-
-	    function setMonth(mom, value) {
-	        if (!mom.isValid()) {
-	            // No op
-	            return mom;
-	        }
-
-	        if (typeof value === 'string') {
-	            if (/^\d+$/.test(value)) {
-	                value = toInt(value);
-	            } else {
-	                value = mom.localeData().monthsParse(value);
-	                // TODO: Another silent failure?
-	                if (!isNumber(value)) {
-	                    return mom;
-	                }
-	            }
-	        }
-
-	        var month = value,
-	            date = mom.date();
-
-	        date = date < 29 ? date : Math.min(date, daysInMonth(mom.year(), month));
-	        void (mom._isUTC
-	            ? mom._d.setUTCMonth(month, date)
-	            : mom._d.setMonth(month, date));
-	        return mom;
-	    }
-
-	    function getSetMonth(value) {
-	        if (value != null) {
-	            setMonth(this, value);
-	            hooks.updateOffset(this, true);
-	            return this;
-	        } else {
-	            return get(this, 'Month');
-	        }
-	    }
-
-	    function getDaysInMonth() {
-	        return daysInMonth(this.year(), this.month());
-	    }
-
-	    function monthsShortRegex(isStrict) {
-	        if (this._monthsParseExact) {
-	            if (!hasOwnProp(this, '_monthsRegex')) {
-	                computeMonthsParse.call(this);
-	            }
-	            if (isStrict) {
-	                return this._monthsShortStrictRegex;
-	            } else {
-	                return this._monthsShortRegex;
-	            }
-	        } else {
-	            if (!hasOwnProp(this, '_monthsShortRegex')) {
-	                this._monthsShortRegex = defaultMonthsShortRegex;
-	            }
-	            return this._monthsShortStrictRegex && isStrict
-	                ? this._monthsShortStrictRegex
-	                : this._monthsShortRegex;
-	        }
-	    }
-
-	    function monthsRegex(isStrict) {
-	        if (this._monthsParseExact) {
-	            if (!hasOwnProp(this, '_monthsRegex')) {
-	                computeMonthsParse.call(this);
-	            }
-	            if (isStrict) {
-	                return this._monthsStrictRegex;
-	            } else {
-	                return this._monthsRegex;
-	            }
-	        } else {
-	            if (!hasOwnProp(this, '_monthsRegex')) {
-	                this._monthsRegex = defaultMonthsRegex;
-	            }
-	            return this._monthsStrictRegex && isStrict
-	                ? this._monthsStrictRegex
-	                : this._monthsRegex;
-	        }
-	    }
-
-	    function computeMonthsParse() {
-	        function cmpLenRev(a, b) {
-	            return b.length - a.length;
-	        }
-
-	        var shortPieces = [],
-	            longPieces = [],
-	            mixedPieces = [],
-	            i,
-	            mom,
-	            shortP,
-	            longP;
-	        for (i = 0; i < 12; i++) {
-	            // make the regex if we don't have it already
-	            mom = createUTC([2000, i]);
-	            shortP = regexEscape(this.monthsShort(mom, ''));
-	            longP = regexEscape(this.months(mom, ''));
-	            shortPieces.push(shortP);
-	            longPieces.push(longP);
-	            mixedPieces.push(longP);
-	            mixedPieces.push(shortP);
-	        }
-	        // Sorting makes sure if one month (or abbr) is a prefix of another it
-	        // will match the longer piece.
-	        shortPieces.sort(cmpLenRev);
-	        longPieces.sort(cmpLenRev);
-	        mixedPieces.sort(cmpLenRev);
-
-	        this._monthsRegex = new RegExp('^(' + mixedPieces.join('|') + ')', 'i');
-	        this._monthsShortRegex = this._monthsRegex;
-	        this._monthsStrictRegex = new RegExp(
-	            '^(' + longPieces.join('|') + ')',
-	            'i'
-	        );
-	        this._monthsShortStrictRegex = new RegExp(
-	            '^(' + shortPieces.join('|') + ')',
-	            'i'
-	        );
-	    }
-
-	    function createDate(y, m, d, h, M, s, ms) {
-	        // can't just apply() to create a date:
-	        // https://stackoverflow.com/q/181348
-	        var date;
-	        // the date constructor remaps years 0-99 to 1900-1999
-	        if (y < 100 && y >= 0) {
-	            // preserve leap years using a full 400 year cycle, then reset
-	            date = new Date(y + 400, m, d, h, M, s, ms);
-	            if (isFinite(date.getFullYear())) {
-	                date.setFullYear(y);
-	            }
-	        } else {
-	            date = new Date(y, m, d, h, M, s, ms);
-	        }
-
-	        return date;
-	    }
-
-	    function createUTCDate(y) {
-	        var date, args;
-	        // the Date.UTC function remaps years 0-99 to 1900-1999
-	        if (y < 100 && y >= 0) {
-	            args = Array.prototype.slice.call(arguments);
-	            // preserve leap years using a full 400 year cycle, then reset
-	            args[0] = y + 400;
-	            date = new Date(Date.UTC.apply(null, args));
-	            if (isFinite(date.getUTCFullYear())) {
-	                date.setUTCFullYear(y);
-	            }
-	        } else {
-	            date = new Date(Date.UTC.apply(null, arguments));
-	        }
-
-	        return date;
-	    }
-
-	    // start-of-first-week - start-of-year
-	    function firstWeekOffset(year, dow, doy) {
-	        var // first-week day -- which january is always in the first week (4 for iso, 1 for other)
-	            fwd = 7 + dow - doy,
-	            // first-week day local weekday -- which local weekday is fwd
-	            fwdlw = (7 + createUTCDate(year, 0, fwd).getUTCDay() - dow) % 7;
-
-	        return -fwdlw + fwd - 1;
-	    }
-
-	    // https://en.wikipedia.org/wiki/ISO_week_date#Calculating_a_date_given_the_year.2C_week_number_and_weekday
-	    function dayOfYearFromWeeks(year, week, weekday, dow, doy) {
-	        var localWeekday = (7 + weekday - dow) % 7,
-	            weekOffset = firstWeekOffset(year, dow, doy),
-	            dayOfYear = 1 + 7 * (week - 1) + localWeekday + weekOffset,
-	            resYear,
-	            resDayOfYear;
-
-	        if (dayOfYear <= 0) {
-	            resYear = year - 1;
-	            resDayOfYear = daysInYear(resYear) + dayOfYear;
-	        } else if (dayOfYear > daysInYear(year)) {
-	            resYear = year + 1;
-	            resDayOfYear = dayOfYear - daysInYear(year);
-	        } else {
-	            resYear = year;
-	            resDayOfYear = dayOfYear;
-	        }
-
-	        return {
-	            year: resYear,
-	            dayOfYear: resDayOfYear,
-	        };
-	    }
-
-	    function weekOfYear(mom, dow, doy) {
-	        var weekOffset = firstWeekOffset(mom.year(), dow, doy),
-	            week = Math.floor((mom.dayOfYear() - weekOffset - 1) / 7) + 1,
-	            resWeek,
-	            resYear;
-
-	        if (week < 1) {
-	            resYear = mom.year() - 1;
-	            resWeek = week + weeksInYear(resYear, dow, doy);
-	        } else if (week > weeksInYear(mom.year(), dow, doy)) {
-	            resWeek = week - weeksInYear(mom.year(), dow, doy);
-	            resYear = mom.year() + 1;
-	        } else {
-	            resYear = mom.year();
-	            resWeek = week;
-	        }
-
-	        return {
-	            week: resWeek,
-	            year: resYear,
-	        };
-	    }
-
-	    function weeksInYear(year, dow, doy) {
-	        var weekOffset = firstWeekOffset(year, dow, doy),
-	            weekOffsetNext = firstWeekOffset(year + 1, dow, doy);
-	        return (daysInYear(year) - weekOffset + weekOffsetNext) / 7;
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('w', ['ww', 2], 'wo', 'week');
-	    addFormatToken('W', ['WW', 2], 'Wo', 'isoWeek');
-
-	    // PARSING
-
-	    addRegexToken('w', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('ww', match1to2, match2);
-	    addRegexToken('W', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('WW', match1to2, match2);
-
-	    addWeekParseToken(
-	        ['w', 'ww', 'W', 'WW'],
-	        function (input, week, config, token) {
-	            week[token.substr(0, 1)] = toInt(input);
-	        }
-	    );
-
-	    // HELPERS
-
-	    // LOCALES
-
-	    function localeWeek(mom) {
-	        return weekOfYear(mom, this._week.dow, this._week.doy).week;
-	    }
-
-	    var defaultLocaleWeek = {
-	        dow: 0, // Sunday is the first day of the week.
-	        doy: 6, // The week that contains Jan 6th is the first week of the year.
-	    };
-
-	    function localeFirstDayOfWeek() {
-	        return this._week.dow;
-	    }
-
-	    function localeFirstDayOfYear() {
-	        return this._week.doy;
-	    }
-
-	    // MOMENTS
-
-	    function getSetWeek(input) {
-	        var week = this.localeData().week(this);
-	        return input == null ? week : this.add((input - week) * 7, 'd');
-	    }
-
-	    function getSetISOWeek(input) {
-	        var week = weekOfYear(this, 1, 4).week;
-	        return input == null ? week : this.add((input - week) * 7, 'd');
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('d', 0, 'do', 'day');
-
-	    addFormatToken('dd', 0, 0, function (format) {
-	        return this.localeData().weekdaysMin(this, format);
-	    });
-
-	    addFormatToken('ddd', 0, 0, function (format) {
-	        return this.localeData().weekdaysShort(this, format);
-	    });
-
-	    addFormatToken('dddd', 0, 0, function (format) {
-	        return this.localeData().weekdays(this, format);
-	    });
-
-	    addFormatToken('e', 0, 0, 'weekday');
-	    addFormatToken('E', 0, 0, 'isoWeekday');
-
-	    // PARSING
-
-	    addRegexToken('d', match1to2);
-	    addRegexToken('e', match1to2);
-	    addRegexToken('E', match1to2);
-	    addRegexToken('dd', function (isStrict, locale) {
-	        return locale.weekdaysMinRegex(isStrict);
-	    });
-	    addRegexToken('ddd', function (isStrict, locale) {
-	        return locale.weekdaysShortRegex(isStrict);
-	    });
-	    addRegexToken('dddd', function (isStrict, locale) {
-	        return locale.weekdaysRegex(isStrict);
-	    });
-
-	    addWeekParseToken(['dd', 'ddd', 'dddd'], function (input, week, config, token) {
-	        var weekday = config._locale.weekdaysParse(input, token, config._strict);
-	        // if we didn't get a weekday name, mark the date as invalid
-	        if (weekday != null) {
-	            week.d = weekday;
-	        } else {
-	            getParsingFlags(config).invalidWeekday = input;
-	        }
-	    });
-
-	    addWeekParseToken(['d', 'e', 'E'], function (input, week, config, token) {
-	        week[token] = toInt(input);
-	    });
-
-	    // HELPERS
-
-	    function parseWeekday(input, locale) {
-	        if (typeof input !== 'string') {
-	            return input;
-	        }
-
-	        if (!isNaN(input)) {
-	            return parseInt(input, 10);
-	        }
-
-	        input = locale.weekdaysParse(input);
-	        if (typeof input === 'number') {
-	            return input;
-	        }
-
-	        return null;
-	    }
-
-	    function parseIsoWeekday(input, locale) {
-	        if (typeof input === 'string') {
-	            return locale.weekdaysParse(input) % 7 || 7;
-	        }
-	        return isNaN(input) ? null : input;
-	    }
-
-	    // LOCALES
-	    function shiftWeekdays(ws, n) {
-	        return ws.slice(n, 7).concat(ws.slice(0, n));
-	    }
-
-	    var defaultLocaleWeekdays =
-	            'Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday'.split('_'),
-	        defaultLocaleWeekdaysShort = 'Sun_Mon_Tue_Wed_Thu_Fri_Sat'.split('_'),
-	        defaultLocaleWeekdaysMin = 'Su_Mo_Tu_We_Th_Fr_Sa'.split('_'),
-	        defaultWeekdaysRegex = matchWord,
-	        defaultWeekdaysShortRegex = matchWord,
-	        defaultWeekdaysMinRegex = matchWord;
-
-	    function localeWeekdays(m, format) {
-	        var weekdays = isArray(this._weekdays)
-	            ? this._weekdays
-	            : this._weekdays[
-	                  m && m !== true && this._weekdays.isFormat.test(format)
-	                      ? 'format'
-	                      : 'standalone'
-	              ];
-	        return m === true
-	            ? shiftWeekdays(weekdays, this._week.dow)
-	            : m
-	              ? weekdays[m.day()]
-	              : weekdays;
-	    }
-
-	    function localeWeekdaysShort(m) {
-	        return m === true
-	            ? shiftWeekdays(this._weekdaysShort, this._week.dow)
-	            : m
-	              ? this._weekdaysShort[m.day()]
-	              : this._weekdaysShort;
-	    }
-
-	    function localeWeekdaysMin(m) {
-	        return m === true
-	            ? shiftWeekdays(this._weekdaysMin, this._week.dow)
-	            : m
-	              ? this._weekdaysMin[m.day()]
-	              : this._weekdaysMin;
-	    }
-
-	    function handleStrictParse$1(weekdayName, format, strict) {
-	        var i,
-	            ii,
-	            mom,
-	            llc = weekdayName.toLocaleLowerCase();
-	        if (!this._weekdaysParse) {
-	            this._weekdaysParse = [];
-	            this._shortWeekdaysParse = [];
-	            this._minWeekdaysParse = [];
-
-	            for (i = 0; i < 7; ++i) {
-	                mom = createUTC([2000, 1]).day(i);
-	                this._minWeekdaysParse[i] = this.weekdaysMin(
-	                    mom,
-	                    ''
-	                ).toLocaleLowerCase();
-	                this._shortWeekdaysParse[i] = this.weekdaysShort(
-	                    mom,
-	                    ''
-	                ).toLocaleLowerCase();
-	                this._weekdaysParse[i] = this.weekdays(mom, '').toLocaleLowerCase();
-	            }
-	        }
-
-	        if (strict) {
-	            if (format === 'dddd') {
-	                ii = indexOf.call(this._weekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else if (format === 'ddd') {
-	                ii = indexOf.call(this._shortWeekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else {
-	                ii = indexOf.call(this._minWeekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            }
-	        } else {
-	            if (format === 'dddd') {
-	                ii = indexOf.call(this._weekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._shortWeekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._minWeekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else if (format === 'ddd') {
-	                ii = indexOf.call(this._shortWeekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._weekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._minWeekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            } else {
-	                ii = indexOf.call(this._minWeekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._weekdaysParse, llc);
-	                if (ii !== -1) {
-	                    return ii;
-	                }
-	                ii = indexOf.call(this._shortWeekdaysParse, llc);
-	                return ii !== -1 ? ii : null;
-	            }
-	        }
-	    }
-
-	    function localeWeekdaysParse(weekdayName, format, strict) {
-	        var i, mom, regex;
-
-	        if (this._weekdaysParseExact) {
-	            return handleStrictParse$1.call(this, weekdayName, format, strict);
-	        }
-
-	        if (!this._weekdaysParse) {
-	            this._weekdaysParse = [];
-	            this._minWeekdaysParse = [];
-	            this._shortWeekdaysParse = [];
-	            this._fullWeekdaysParse = [];
-	        }
-
-	        for (i = 0; i < 7; i++) {
-	            // make the regex if we don't have it already
-
-	            mom = createUTC([2000, 1]).day(i);
-	            if (strict && !this._fullWeekdaysParse[i]) {
-	                this._fullWeekdaysParse[i] = new RegExp(
-	                    '^' + this.weekdays(mom, '').replace('.', '\\.?') + '$',
-	                    'i'
-	                );
-	                this._shortWeekdaysParse[i] = new RegExp(
-	                    '^' + this.weekdaysShort(mom, '').replace('.', '\\.?') + '$',
-	                    'i'
-	                );
-	                this._minWeekdaysParse[i] = new RegExp(
-	                    '^' + this.weekdaysMin(mom, '').replace('.', '\\.?') + '$',
-	                    'i'
-	                );
-	            }
-	            if (!this._weekdaysParse[i]) {
-	                regex =
-	                    '^' +
-	                    this.weekdays(mom, '') +
-	                    '|^' +
-	                    this.weekdaysShort(mom, '') +
-	                    '|^' +
-	                    this.weekdaysMin(mom, '');
-	                this._weekdaysParse[i] = new RegExp(regex.replace('.', ''), 'i');
-	            }
-	            // test the regex
-	            if (
-	                strict &&
-	                format === 'dddd' &&
-	                this._fullWeekdaysParse[i].test(weekdayName)
-	            ) {
-	                return i;
-	            } else if (
-	                strict &&
-	                format === 'ddd' &&
-	                this._shortWeekdaysParse[i].test(weekdayName)
-	            ) {
-	                return i;
-	            } else if (
-	                strict &&
-	                format === 'dd' &&
-	                this._minWeekdaysParse[i].test(weekdayName)
-	            ) {
-	                return i;
-	            } else if (!strict && this._weekdaysParse[i].test(weekdayName)) {
-	                return i;
-	            }
-	        }
-	    }
-
-	    // MOMENTS
-
-	    function getSetDayOfWeek(input) {
-	        if (!this.isValid()) {
-	            return input != null ? this : NaN;
-	        }
-
-	        var day = get(this, 'Day');
-	        if (input != null) {
-	            input = parseWeekday(input, this.localeData());
-	            return this.add(input - day, 'd');
-	        } else {
-	            return day;
-	        }
-	    }
-
-	    function getSetLocaleDayOfWeek(input) {
-	        if (!this.isValid()) {
-	            return input != null ? this : NaN;
-	        }
-	        var weekday = (this.day() + 7 - this.localeData()._week.dow) % 7;
-	        return input == null ? weekday : this.add(input - weekday, 'd');
-	    }
-
-	    function getSetISODayOfWeek(input) {
-	        if (!this.isValid()) {
-	            return input != null ? this : NaN;
-	        }
-
-	        // behaves the same as moment#day except
-	        // as a getter, returns 7 instead of 0 (1-7 range instead of 0-6)
-	        // as a setter, sunday should belong to the previous week.
-
-	        if (input != null) {
-	            var weekday = parseIsoWeekday(input, this.localeData());
-	            return this.day(this.day() % 7 ? weekday : weekday - 7);
-	        } else {
-	            return this.day() || 7;
-	        }
-	    }
-
-	    function weekdaysRegex(isStrict) {
-	        if (this._weekdaysParseExact) {
-	            if (!hasOwnProp(this, '_weekdaysRegex')) {
-	                computeWeekdaysParse.call(this);
-	            }
-	            if (isStrict) {
-	                return this._weekdaysStrictRegex;
-	            } else {
-	                return this._weekdaysRegex;
-	            }
-	        } else {
-	            if (!hasOwnProp(this, '_weekdaysRegex')) {
-	                this._weekdaysRegex = defaultWeekdaysRegex;
-	            }
-	            return this._weekdaysStrictRegex && isStrict
-	                ? this._weekdaysStrictRegex
-	                : this._weekdaysRegex;
-	        }
-	    }
-
-	    function weekdaysShortRegex(isStrict) {
-	        if (this._weekdaysParseExact) {
-	            if (!hasOwnProp(this, '_weekdaysRegex')) {
-	                computeWeekdaysParse.call(this);
-	            }
-	            if (isStrict) {
-	                return this._weekdaysShortStrictRegex;
-	            } else {
-	                return this._weekdaysShortRegex;
-	            }
-	        } else {
-	            if (!hasOwnProp(this, '_weekdaysShortRegex')) {
-	                this._weekdaysShortRegex = defaultWeekdaysShortRegex;
-	            }
-	            return this._weekdaysShortStrictRegex && isStrict
-	                ? this._weekdaysShortStrictRegex
-	                : this._weekdaysShortRegex;
-	        }
-	    }
-
-	    function weekdaysMinRegex(isStrict) {
-	        if (this._weekdaysParseExact) {
-	            if (!hasOwnProp(this, '_weekdaysRegex')) {
-	                computeWeekdaysParse.call(this);
-	            }
-	            if (isStrict) {
-	                return this._weekdaysMinStrictRegex;
-	            } else {
-	                return this._weekdaysMinRegex;
-	            }
-	        } else {
-	            if (!hasOwnProp(this, '_weekdaysMinRegex')) {
-	                this._weekdaysMinRegex = defaultWeekdaysMinRegex;
-	            }
-	            return this._weekdaysMinStrictRegex && isStrict
-	                ? this._weekdaysMinStrictRegex
-	                : this._weekdaysMinRegex;
-	        }
-	    }
-
-	    function computeWeekdaysParse() {
-	        function cmpLenRev(a, b) {
-	            return b.length - a.length;
-	        }
-
-	        var minPieces = [],
-	            shortPieces = [],
-	            longPieces = [],
-	            mixedPieces = [],
-	            i,
-	            mom,
-	            minp,
-	            shortp,
-	            longp;
-	        for (i = 0; i < 7; i++) {
-	            // make the regex if we don't have it already
-	            mom = createUTC([2000, 1]).day(i);
-	            minp = regexEscape(this.weekdaysMin(mom, ''));
-	            shortp = regexEscape(this.weekdaysShort(mom, ''));
-	            longp = regexEscape(this.weekdays(mom, ''));
-	            minPieces.push(minp);
-	            shortPieces.push(shortp);
-	            longPieces.push(longp);
-	            mixedPieces.push(minp);
-	            mixedPieces.push(shortp);
-	            mixedPieces.push(longp);
-	        }
-	        // Sorting makes sure if one weekday (or abbr) is a prefix of another it
-	        // will match the longer piece.
-	        minPieces.sort(cmpLenRev);
-	        shortPieces.sort(cmpLenRev);
-	        longPieces.sort(cmpLenRev);
-	        mixedPieces.sort(cmpLenRev);
-
-	        this._weekdaysRegex = new RegExp('^(' + mixedPieces.join('|') + ')', 'i');
-	        this._weekdaysShortRegex = this._weekdaysRegex;
-	        this._weekdaysMinRegex = this._weekdaysRegex;
-
-	        this._weekdaysStrictRegex = new RegExp(
-	            '^(' + longPieces.join('|') + ')',
-	            'i'
-	        );
-	        this._weekdaysShortStrictRegex = new RegExp(
-	            '^(' + shortPieces.join('|') + ')',
-	            'i'
-	        );
-	        this._weekdaysMinStrictRegex = new RegExp(
-	            '^(' + minPieces.join('|') + ')',
-	            'i'
-	        );
-	    }
-
-	    // FORMATTING
-
-	    function hFormat() {
-	        return this.hours() % 12 || 12;
-	    }
-
-	    function kFormat() {
-	        return this.hours() || 24;
-	    }
-
-	    addFormatToken('H', ['HH', 2], 0, 'hour');
-	    addFormatToken('h', ['hh', 2], 0, hFormat);
-	    addFormatToken('k', ['kk', 2], 0, kFormat);
-
-	    addFormatToken('hmm', 0, 0, function () {
-	        return '' + hFormat.apply(this) + zeroFill(this.minutes(), 2);
-	    });
-
-	    addFormatToken('hmmss', 0, 0, function () {
-	        return (
-	            '' +
-	            hFormat.apply(this) +
-	            zeroFill(this.minutes(), 2) +
-	            zeroFill(this.seconds(), 2)
-	        );
-	    });
-
-	    addFormatToken('Hmm', 0, 0, function () {
-	        return '' + this.hours() + zeroFill(this.minutes(), 2);
-	    });
-
-	    addFormatToken('Hmmss', 0, 0, function () {
-	        return (
-	            '' +
-	            this.hours() +
-	            zeroFill(this.minutes(), 2) +
-	            zeroFill(this.seconds(), 2)
-	        );
-	    });
-
-	    function meridiem(token, lowercase) {
-	        addFormatToken(token, 0, 0, function () {
-	            return this.localeData().meridiem(
-	                this.hours(),
-	                this.minutes(),
-	                lowercase
-	            );
-	        });
-	    }
-
-	    meridiem('a', true);
-	    meridiem('A', false);
-
-	    // PARSING
-
-	    function matchMeridiem(isStrict, locale) {
-	        return locale._meridiemParse;
-	    }
-
-	    addRegexToken('a', matchMeridiem);
-	    addRegexToken('A', matchMeridiem);
-	    addRegexToken('H', match1to2, match1to2HasZero);
-	    addRegexToken('h', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('k', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('HH', match1to2, match2);
-	    addRegexToken('hh', match1to2, match2);
-	    addRegexToken('kk', match1to2, match2);
-
-	    addRegexToken('hmm', match3to4);
-	    addRegexToken('hmmss', match5to6);
-	    addRegexToken('Hmm', match3to4);
-	    addRegexToken('Hmmss', match5to6);
-
-	    addParseToken(['H', 'HH'], HOUR);
-	    addParseToken(['k', 'kk'], function (input, array, config) {
-	        var kInput = toInt(input);
-	        array[HOUR] = kInput === 24 ? 0 : kInput;
-	    });
-	    addParseToken(['a', 'A'], function (input, array, config) {
-	        config._isPm = config._locale.isPM(input);
-	        config._meridiem = input;
-	    });
-	    addParseToken(['h', 'hh'], function (input, array, config) {
-	        array[HOUR] = toInt(input);
-	        getParsingFlags(config).bigHour = true;
-	    });
-	    addParseToken('hmm', function (input, array, config) {
-	        var pos = input.length - 2;
-	        array[HOUR] = toInt(input.substr(0, pos));
-	        array[MINUTE] = toInt(input.substr(pos));
-	        getParsingFlags(config).bigHour = true;
-	    });
-	    addParseToken('hmmss', function (input, array, config) {
-	        var pos1 = input.length - 4,
-	            pos2 = input.length - 2;
-	        array[HOUR] = toInt(input.substr(0, pos1));
-	        array[MINUTE] = toInt(input.substr(pos1, 2));
-	        array[SECOND] = toInt(input.substr(pos2));
-	        getParsingFlags(config).bigHour = true;
-	    });
-	    addParseToken('Hmm', function (input, array, config) {
-	        var pos = input.length - 2;
-	        array[HOUR] = toInt(input.substr(0, pos));
-	        array[MINUTE] = toInt(input.substr(pos));
-	    });
-	    addParseToken('Hmmss', function (input, array, config) {
-	        var pos1 = input.length - 4,
-	            pos2 = input.length - 2;
-	        array[HOUR] = toInt(input.substr(0, pos1));
-	        array[MINUTE] = toInt(input.substr(pos1, 2));
-	        array[SECOND] = toInt(input.substr(pos2));
-	    });
-
-	    // LOCALES
-
-	    function localeIsPM(input) {
-	        // IE8 Quirks Mode & IE7 Standards Mode do not allow accessing strings like arrays
-	        // Using charAt should be more compatible.
-	        return (input + '').toLowerCase().charAt(0) === 'p';
-	    }
-
-	    var defaultLocaleMeridiemParse = /[ap]\.?m?\.?/i,
-	        // Setting the hour should keep the time, because the user explicitly
-	        // specified which hour they want. So trying to maintain the same hour (in
-	        // a new timezone) makes sense. Adding/subtracting hours does not follow
-	        // this rule.
-	        getSetHour = makeGetSet('Hours', true);
-
-	    function localeMeridiem(hours, minutes, isLower) {
-	        if (hours > 11) {
-	            return isLower ? 'pm' : 'PM';
-	        } else {
-	            return isLower ? 'am' : 'AM';
-	        }
-	    }
-
-	    var baseConfig = {
-	        calendar: defaultCalendar,
-	        longDateFormat: defaultLongDateFormat,
-	        invalidDate: defaultInvalidDate,
-	        ordinal: defaultOrdinal,
-	        dayOfMonthOrdinalParse: defaultDayOfMonthOrdinalParse,
-	        relativeTime: defaultRelativeTime,
-
-	        months: defaultLocaleMonths,
-	        monthsShort: defaultLocaleMonthsShort,
-
-	        week: defaultLocaleWeek,
-
-	        weekdays: defaultLocaleWeekdays,
-	        weekdaysMin: defaultLocaleWeekdaysMin,
-	        weekdaysShort: defaultLocaleWeekdaysShort,
-
-	        meridiemParse: defaultLocaleMeridiemParse,
-	    };
-
-	    // internal storage for locale config files
-	    var locales = {},
-	        localeFamilies = {},
-	        globalLocale;
-
-	    function commonPrefix(arr1, arr2) {
-	        var i,
-	            minl = Math.min(arr1.length, arr2.length);
-	        for (i = 0; i < minl; i += 1) {
-	            if (arr1[i] !== arr2[i]) {
-	                return i;
-	            }
-	        }
-	        return minl;
-	    }
-
-	    function normalizeLocale(key) {
-	        return key ? key.toLowerCase().replace('_', '-') : key;
-	    }
-
-	    // pick the locale from the array
-	    // try ['en-au', 'en-gb'] as 'en-au', 'en-gb', 'en', as in move through the list trying each
-	    // substring from most specific to least, but move to the next array item if it's a more specific variant than the current root
-	    function chooseLocale(names) {
-	        var i = 0,
-	            j,
-	            next,
-	            locale,
-	            split;
-
-	        while (i < names.length) {
-	            split = normalizeLocale(names[i]).split('-');
-	            j = split.length;
-	            next = normalizeLocale(names[i + 1]);
-	            next = next ? next.split('-') : null;
-	            while (j > 0) {
-	                locale = loadLocale(split.slice(0, j).join('-'));
-	                if (locale) {
-	                    return locale;
-	                }
-	                if (
-	                    next &&
-	                    next.length >= j &&
-	                    commonPrefix(split, next) >= j - 1
-	                ) {
-	                    //the next array item is better than a shallower substring of this one
-	                    break;
-	                }
-	                j--;
-	            }
-	            i++;
-	        }
-	        return globalLocale;
-	    }
-
-	    function isLocaleNameSane(name) {
-	        // Prevent names that look like filesystem paths, i.e contain '/' or '\'
-	        // Ensure name is available and function returns boolean
-	        return !!(name && name.match('^[^/\\\\]*$'));
-	    }
-
-	    function loadLocale(name) {
-	        var oldLocale = null,
-	            aliasedRequire;
-	        // TODO: Find a better way to register and load all the locales in Node
-	        if (
-	            locales[name] === undefined &&
-	            'object' !== 'undefined' &&
-	            module &&
-	            module.exports &&
-	            isLocaleNameSane(name)
-	        ) {
-	            try {
-	                oldLocale = globalLocale._abbr;
-	                aliasedRequire = commonjsRequire;
-	                aliasedRequire('./locale/' + name);
-	                getSetGlobalLocale(oldLocale);
-	            } catch (e) {
-	                // mark as not found to avoid repeating expensive file require call causing high CPU
-	                // when trying to find en-US, en_US, en-us for every format call
-	                locales[name] = null; // null means not found
-	            }
-	        }
-	        return locales[name];
-	    }
-
-	    // This function will load locale and then set the global locale.  If
-	    // no arguments are passed in, it will simply return the current global
-	    // locale key.
-	    function getSetGlobalLocale(key, values) {
-	        var data;
-	        if (key) {
-	            if (isUndefined(values)) {
-	                data = getLocale(key);
-	            } else {
-	                data = defineLocale(key, values);
-	            }
-
-	            if (data) {
-	                // moment.duration._locale = moment._locale = data;
-	                globalLocale = data;
-	            } else {
-	                if (typeof console !== 'undefined' && console.warn) {
-	                    //warn user if arguments are passed but the locale could not be set
-	                    console.warn(
-	                        'Locale ' + key + ' not found. Did you forget to load it?'
-	                    );
-	                }
-	            }
-	        }
-
-	        return globalLocale._abbr;
-	    }
-
-	    function defineLocale(name, config) {
-	        if (config !== null) {
-	            var locale,
-	                parentConfig = baseConfig;
-	            config.abbr = name;
-	            if (locales[name] != null) {
-	                deprecateSimple(
-	                    'defineLocaleOverride',
-	                    'use moment.updateLocale(localeName, config) to change ' +
-	                        'an existing locale. moment.defineLocale(localeName, ' +
-	                        'config) should only be used for creating a new locale ' +
-	                        'See http://momentjs.com/guides/#/warnings/define-locale/ for more info.'
-	                );
-	                parentConfig = locales[name]._config;
-	            } else if (config.parentLocale != null) {
-	                if (locales[config.parentLocale] != null) {
-	                    parentConfig = locales[config.parentLocale]._config;
-	                } else {
-	                    locale = loadLocale(config.parentLocale);
-	                    if (locale != null) {
-	                        parentConfig = locale._config;
-	                    } else {
-	                        if (!localeFamilies[config.parentLocale]) {
-	                            localeFamilies[config.parentLocale] = [];
-	                        }
-	                        localeFamilies[config.parentLocale].push({
-	                            name: name,
-	                            config: config,
-	                        });
-	                        return null;
-	                    }
-	                }
-	            }
-	            locales[name] = new Locale(mergeConfigs(parentConfig, config));
-
-	            if (localeFamilies[name]) {
-	                localeFamilies[name].forEach(function (x) {
-	                    defineLocale(x.name, x.config);
-	                });
-	            }
-
-	            // backwards compat for now: also set the locale
-	            // make sure we set the locale AFTER all child locales have been
-	            // created, so we won't end up with the child locale set.
-	            getSetGlobalLocale(name);
-
-	            return locales[name];
-	        } else {
-	            // useful for testing
-	            delete locales[name];
-	            return null;
-	        }
-	    }
-
-	    function updateLocale(name, config) {
-	        if (config != null) {
-	            var locale,
-	                tmpLocale,
-	                parentConfig = baseConfig;
-
-	            if (locales[name] != null && locales[name].parentLocale != null) {
-	                // Update existing child locale in-place to avoid memory-leaks
-	                locales[name].set(mergeConfigs(locales[name]._config, config));
-	            } else {
-	                // MERGE
-	                tmpLocale = loadLocale(name);
-	                if (tmpLocale != null) {
-	                    parentConfig = tmpLocale._config;
-	                }
-	                config = mergeConfigs(parentConfig, config);
-	                if (tmpLocale == null) {
-	                    // updateLocale is called for creating a new locale
-	                    // Set abbr so it will have a name (getters return
-	                    // undefined otherwise).
-	                    config.abbr = name;
-	                }
-	                locale = new Locale(config);
-	                locale.parentLocale = locales[name];
-	                locales[name] = locale;
-	            }
-
-	            // backwards compat for now: also set the locale
-	            getSetGlobalLocale(name);
-	        } else {
-	            // pass null for config to unupdate, useful for tests
-	            if (locales[name] != null) {
-	                if (locales[name].parentLocale != null) {
-	                    locales[name] = locales[name].parentLocale;
-	                    if (name === getSetGlobalLocale()) {
-	                        getSetGlobalLocale(name);
-	                    }
-	                } else if (locales[name] != null) {
-	                    delete locales[name];
-	                }
-	            }
-	        }
-	        return locales[name];
-	    }
-
-	    // returns locale data
-	    function getLocale(key) {
-	        var locale;
-
-	        if (key && key._locale && key._locale._abbr) {
-	            key = key._locale._abbr;
-	        }
-
-	        if (!key) {
-	            return globalLocale;
-	        }
-
-	        if (!isArray(key)) {
-	            //short-circuit everything else
-	            locale = loadLocale(key);
-	            if (locale) {
-	                return locale;
-	            }
-	            key = [key];
-	        }
-
-	        return chooseLocale(key);
-	    }
-
-	    function listLocales() {
-	        return keys(locales);
-	    }
-
-	    function checkOverflow(m) {
-	        var overflow,
-	            a = m._a;
-
-	        if (a && getParsingFlags(m).overflow === -2) {
-	            overflow =
-	                a[MONTH] < 0 || a[MONTH] > 11
-	                    ? MONTH
-	                    : a[DATE] < 1 || a[DATE] > daysInMonth(a[YEAR], a[MONTH])
-	                      ? DATE
-	                      : a[HOUR] < 0 ||
-	                          a[HOUR] > 24 ||
-	                          (a[HOUR] === 24 &&
-	                              (a[MINUTE] !== 0 ||
-	                                  a[SECOND] !== 0 ||
-	                                  a[MILLISECOND] !== 0))
-	                        ? HOUR
-	                        : a[MINUTE] < 0 || a[MINUTE] > 59
-	                          ? MINUTE
-	                          : a[SECOND] < 0 || a[SECOND] > 59
-	                            ? SECOND
-	                            : a[MILLISECOND] < 0 || a[MILLISECOND] > 999
-	                              ? MILLISECOND
-	                              : -1;
-
-	            if (
-	                getParsingFlags(m)._overflowDayOfYear &&
-	                (overflow < YEAR || overflow > DATE)
-	            ) {
-	                overflow = DATE;
-	            }
-	            if (getParsingFlags(m)._overflowWeeks && overflow === -1) {
-	                overflow = WEEK;
-	            }
-	            if (getParsingFlags(m)._overflowWeekday && overflow === -1) {
-	                overflow = WEEKDAY;
-	            }
-
-	            getParsingFlags(m).overflow = overflow;
-	        }
-
-	        return m;
-	    }
-
-	    // iso 8601 regex
-	    // 0000-00-00 0000-W00 or 0000-W00-0 + T + 00 or 00:00 or 00:00:00 or 00:00:00.000 + +00:00 or +0000 or +00)
-	    var extendedIsoRegex =
-	            /^\s*((?:[+-]\d{6}|\d{4})-(?:\d\d-\d\d|W\d\d-\d|W\d\d|\d\d\d|\d\d))(?:(T| )(\d\d(?::\d\d(?::\d\d(?:[.,]\d+)?)?)?)([+-]\d\d(?::?\d\d)?|\s*Z)?)?$/,
-	        basicIsoRegex =
-	            /^\s*((?:[+-]\d{6}|\d{4})(?:\d\d\d\d|W\d\d\d|W\d\d|\d\d\d|\d\d|))(?:(T| )(\d\d(?:\d\d(?:\d\d(?:[.,]\d+)?)?)?)([+-]\d\d(?::?\d\d)?|\s*Z)?)?$/,
-	        tzRegex = /Z|[+-]\d\d(?::?\d\d)?/,
-	        isoDates = [
-	            ['YYYYYY-MM-DD', /[+-]\d{6}-\d\d-\d\d/],
-	            ['YYYY-MM-DD', /\d{4}-\d\d-\d\d/],
-	            ['GGGG-[W]WW-E', /\d{4}-W\d\d-\d/],
-	            ['GGGG-[W]WW', /\d{4}-W\d\d/, false],
-	            ['YYYY-DDD', /\d{4}-\d{3}/],
-	            ['YYYY-MM', /\d{4}-\d\d/, false],
-	            ['YYYYYYMMDD', /[+-]\d{10}/],
-	            ['YYYYMMDD', /\d{8}/],
-	            ['GGGG[W]WWE', /\d{4}W\d{3}/],
-	            ['GGGG[W]WW', /\d{4}W\d{2}/, false],
-	            ['YYYYDDD', /\d{7}/],
-	            ['YYYYMM', /\d{6}/, false],
-	            ['YYYY', /\d{4}/, false],
-	        ],
-	        // iso time formats and regexes
-	        isoTimes = [
-	            ['HH:mm:ss.SSSS', /\d\d:\d\d:\d\d\.\d+/],
-	            ['HH:mm:ss,SSSS', /\d\d:\d\d:\d\d,\d+/],
-	            ['HH:mm:ss', /\d\d:\d\d:\d\d/],
-	            ['HH:mm', /\d\d:\d\d/],
-	            ['HHmmss.SSSS', /\d\d\d\d\d\d\.\d+/],
-	            ['HHmmss,SSSS', /\d\d\d\d\d\d,\d+/],
-	            ['HHmmss', /\d\d\d\d\d\d/],
-	            ['HHmm', /\d\d\d\d/],
-	            ['HH', /\d\d/],
-	        ],
-	        aspNetJsonRegex = /^\/?Date\((-?\d+)/i,
-	        // RFC 2822 regex: For details see https://tools.ietf.org/html/rfc2822#section-3.3
-	        rfc2822 =
-	            /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s)?(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s(\d{2,4})\s(\d\d):(\d\d)(?::(\d\d))?\s(?:(UT|GMT|[ECMP][SD]T)|([Zz])|([+-]\d{4}))$/,
-	        obsOffsets = {
-	            UT: 0,
-	            GMT: 0,
-	            EDT: -4 * 60,
-	            EST: -5 * 60,
-	            CDT: -5 * 60,
-	            CST: -6 * 60,
-	            MDT: -6 * 60,
-	            MST: -7 * 60,
-	            PDT: -7 * 60,
-	            PST: -8 * 60,
-	        };
-
-	    // date from iso format
-	    function configFromISO(config) {
-	        var i,
-	            l,
-	            string = config._i,
-	            match = extendedIsoRegex.exec(string) || basicIsoRegex.exec(string),
-	            allowTime,
-	            dateFormat,
-	            timeFormat,
-	            tzFormat,
-	            isoDatesLen = isoDates.length,
-	            isoTimesLen = isoTimes.length;
-
-	        if (match) {
-	            getParsingFlags(config).iso = true;
-	            for (i = 0, l = isoDatesLen; i < l; i++) {
-	                if (isoDates[i][1].exec(match[1])) {
-	                    dateFormat = isoDates[i][0];
-	                    allowTime = isoDates[i][2] !== false;
-	                    break;
-	                }
-	            }
-	            if (dateFormat == null) {
-	                config._isValid = false;
-	                return;
-	            }
-	            if (match[3]) {
-	                for (i = 0, l = isoTimesLen; i < l; i++) {
-	                    if (isoTimes[i][1].exec(match[3])) {
-	                        // match[2] should be 'T' or space
-	                        timeFormat = (match[2] || ' ') + isoTimes[i][0];
-	                        break;
-	                    }
-	                }
-	                if (timeFormat == null) {
-	                    config._isValid = false;
-	                    return;
-	                }
-	            }
-	            if (!allowTime && timeFormat != null) {
-	                config._isValid = false;
-	                return;
-	            }
-	            if (match[4]) {
-	                if (tzRegex.exec(match[4])) {
-	                    tzFormat = 'Z';
-	                } else {
-	                    config._isValid = false;
-	                    return;
-	                }
-	            }
-	            config._f = dateFormat + (timeFormat || '') + (tzFormat || '');
-	            configFromStringAndFormat(config);
-	        } else {
-	            config._isValid = false;
-	        }
-	    }
-
-	    function extractFromRFC2822Strings(
-	        yearStr,
-	        monthStr,
-	        dayStr,
-	        hourStr,
-	        minuteStr,
-	        secondStr
-	    ) {
-	        var result = [
-	            untruncateYear(yearStr),
-	            defaultLocaleMonthsShort.indexOf(monthStr),
-	            parseInt(dayStr, 10),
-	            parseInt(hourStr, 10),
-	            parseInt(minuteStr, 10),
-	        ];
-
-	        if (secondStr) {
-	            result.push(parseInt(secondStr, 10));
-	        }
-
-	        return result;
-	    }
-
-	    function untruncateYear(yearStr) {
-	        var year = parseInt(yearStr, 10);
-	        if (year <= 49) {
-	            return 2000 + year;
-	        } else if (year <= 999) {
-	            return 1900 + year;
-	        }
-	        return year;
-	    }
-
-	    function preprocessRFC2822(s) {
-	        // Remove comments and folding whitespace and replace multiple-spaces with a single space
-	        return s
-	            .replace(/\([^()]*\)|[\n\t]/g, ' ')
-	            .replace(/(\s\s+)/g, ' ')
-	            .replace(/^\s\s*/, '')
-	            .replace(/\s\s*$/, '');
-	    }
-
-	    function checkWeekday(weekdayStr, parsedInput, config) {
-	        if (weekdayStr) {
-	            // TODO: Replace the vanilla JS Date object with an independent day-of-week check.
-	            var weekdayProvided = defaultLocaleWeekdaysShort.indexOf(weekdayStr),
-	                weekdayActual = new Date(
-	                    parsedInput[0],
-	                    parsedInput[1],
-	                    parsedInput[2]
-	                ).getDay();
-	            if (weekdayProvided !== weekdayActual) {
-	                getParsingFlags(config).weekdayMismatch = true;
-	                config._isValid = false;
-	                return false;
-	            }
-	        }
-	        return true;
-	    }
-
-	    function calculateOffset(obsOffset, militaryOffset, numOffset) {
-	        if (obsOffset) {
-	            return obsOffsets[obsOffset];
-	        } else if (militaryOffset) {
-	            // the only allowed military tz is Z
-	            return 0;
-	        } else {
-	            var hm = parseInt(numOffset, 10),
-	                m = hm % 100,
-	                h = (hm - m) / 100;
-	            return h * 60 + m;
-	        }
-	    }
-
-	    // date and time from ref 2822 format
-	    function configFromRFC2822(config) {
-	        var match = rfc2822.exec(preprocessRFC2822(config._i)),
-	            parsedArray;
-	        if (match) {
-	            parsedArray = extractFromRFC2822Strings(
-	                match[4],
-	                match[3],
-	                match[2],
-	                match[5],
-	                match[6],
-	                match[7]
-	            );
-	            if (!checkWeekday(match[1], parsedArray, config)) {
-	                return;
-	            }
-
-	            config._a = parsedArray;
-	            config._tzm = calculateOffset(match[8], match[9], match[10]);
-
-	            config._d = createUTCDate.apply(null, config._a);
-	            config._d.setUTCMinutes(config._d.getUTCMinutes() - config._tzm);
-
-	            getParsingFlags(config).rfc2822 = true;
-	        } else {
-	            config._isValid = false;
-	        }
-	    }
-
-	    // date from 1) ASP.NET, 2) ISO, 3) RFC 2822 formats, or 4) optional fallback if parsing isn't strict
-	    function configFromString(config) {
-	        var matched = aspNetJsonRegex.exec(config._i);
-	        if (matched !== null) {
-	            config._d = new Date(+matched[1]);
-	            return;
-	        }
-
-	        configFromISO(config);
-	        if (config._isValid === false) {
-	            delete config._isValid;
-	        } else {
-	            return;
-	        }
-
-	        configFromRFC2822(config);
-	        if (config._isValid === false) {
-	            delete config._isValid;
-	        } else {
-	            return;
-	        }
-
-	        if (config._strict) {
-	            config._isValid = false;
-	        } else {
-	            // Final attempt, use Input Fallback
-	            hooks.createFromInputFallback(config);
-	        }
-	    }
-
-	    hooks.createFromInputFallback = deprecate(
-	        'value provided is not in a recognized RFC2822 or ISO format. moment construction falls back to js Date(), ' +
-	            'which is not reliable across all browsers and versions. Non RFC2822/ISO date formats are ' +
-	            'discouraged. Please refer to http://momentjs.com/guides/#/warnings/js-date/ for more info.',
-	        function (config) {
-	            config._d = new Date(config._i + (config._useUTC ? ' UTC' : ''));
-	        }
-	    );
-
-	    // Pick the first defined of two or three arguments.
-	    function defaults(a, b, c) {
-	        if (a != null) {
-	            return a;
-	        }
-	        if (b != null) {
-	            return b;
-	        }
-	        return c;
-	    }
-
-	    function currentDateArray(config) {
-	        // hooks is actually the exported moment object
-	        var nowValue = new Date(hooks.now());
-	        if (config._useUTC) {
-	            return [
-	                nowValue.getUTCFullYear(),
-	                nowValue.getUTCMonth(),
-	                nowValue.getUTCDate(),
-	            ];
-	        }
-	        return [nowValue.getFullYear(), nowValue.getMonth(), nowValue.getDate()];
-	    }
-
-	    // convert an array to a date.
-	    // the array should mirror the parameters below
-	    // note: all values past the year are optional and will default to the lowest possible value.
-	    // [year, month, day , hour, minute, second, millisecond]
-	    function configFromArray(config) {
-	        var i,
-	            date,
-	            input = [],
-	            currentDate,
-	            expectedWeekday,
-	            yearToUse;
-
-	        if (config._d) {
-	            return;
-	        }
-
-	        currentDate = currentDateArray(config);
-
-	        //compute day of the year from weeks and weekdays
-	        if (config._w && config._a[DATE] == null && config._a[MONTH] == null) {
-	            dayOfYearFromWeekInfo(config);
-	        }
-
-	        //if the day of the year is set, figure out what it is
-	        if (config._dayOfYear != null) {
-	            yearToUse = defaults(config._a[YEAR], currentDate[YEAR]);
-
-	            if (
-	                config._dayOfYear > daysInYear(yearToUse) ||
-	                config._dayOfYear === 0
-	            ) {
-	                getParsingFlags(config)._overflowDayOfYear = true;
-	            }
-
-	            date = createUTCDate(yearToUse, 0, config._dayOfYear);
-	            config._a[MONTH] = date.getUTCMonth();
-	            config._a[DATE] = date.getUTCDate();
-	        }
-
-	        // Default to current date.
-	        // * if no year, month, day of month are given, default to today
-	        // * if day of month is given, default month and year
-	        // * if month is given, default only year
-	        // * if year is given, don't default anything
-	        for (i = 0; i < 3 && config._a[i] == null; ++i) {
-	            config._a[i] = input[i] = currentDate[i];
-	        }
-
-	        // Zero out whatever was not defaulted, including time
-	        for (; i < 7; i++) {
-	            config._a[i] = input[i] =
-	                config._a[i] == null ? (i === 2 ? 1 : 0) : config._a[i];
-	        }
-
-	        // Check for 24:00:00.000
-	        if (
-	            config._a[HOUR] === 24 &&
-	            config._a[MINUTE] === 0 &&
-	            config._a[SECOND] === 0 &&
-	            config._a[MILLISECOND] === 0
-	        ) {
-	            config._nextDay = true;
-	            config._a[HOUR] = 0;
-	        }
-
-	        config._d = (config._useUTC ? createUTCDate : createDate).apply(
-	            null,
-	            input
-	        );
-	        expectedWeekday = config._useUTC
-	            ? config._d.getUTCDay()
-	            : config._d.getDay();
-
-	        // Apply timezone offset from input. The actual utcOffset can be changed
-	        // with parseZone.
-	        if (config._tzm != null) {
-	            config._d.setUTCMinutes(config._d.getUTCMinutes() - config._tzm);
-	        }
-
-	        if (config._nextDay) {
-	            config._a[HOUR] = 24;
-	        }
-
-	        // check for mismatching day of week
-	        if (
-	            config._w &&
-	            typeof config._w.d !== 'undefined' &&
-	            config._w.d !== expectedWeekday
-	        ) {
-	            getParsingFlags(config).weekdayMismatch = true;
-	        }
-	    }
-
-	    function dayOfYearFromWeekInfo(config) {
-	        var w, weekYear, week, weekday, dow, doy, temp, weekdayOverflow, curWeek;
-
-	        w = config._w;
-	        if (w.GG != null || w.W != null || w.E != null) {
-	            dow = 1;
-	            doy = 4;
-
-	            // TODO: We need to take the current isoWeekYear, but that depends on
-	            // how we interpret now (local, utc, fixed offset). So create
-	            // a now version of current config (take local/utc/offset flags, and
-	            // create now).
-	            weekYear = defaults(
-	                w.GG,
-	                config._a[YEAR],
-	                weekOfYear(createLocal(), 1, 4).year
-	            );
-	            week = defaults(w.W, 1);
-	            weekday = defaults(w.E, 1);
-	            if (weekday < 1 || weekday > 7) {
-	                weekdayOverflow = true;
-	            }
-	        } else {
-	            dow = config._locale._week.dow;
-	            doy = config._locale._week.doy;
-
-	            curWeek = weekOfYear(createLocal(), dow, doy);
-
-	            weekYear = defaults(w.gg, config._a[YEAR], curWeek.year);
-
-	            // Default to current week.
-	            week = defaults(w.w, curWeek.week);
-
-	            if (w.d != null) {
-	                // weekday -- low day numbers are considered next week
-	                weekday = w.d;
-	                if (weekday < 0 || weekday > 6) {
-	                    weekdayOverflow = true;
-	                }
-	            } else if (w.e != null) {
-	                // local weekday -- counting starts from beginning of week
-	                weekday = w.e + dow;
-	                if (w.e < 0 || w.e > 6) {
-	                    weekdayOverflow = true;
-	                }
-	            } else {
-	                // default to beginning of week
-	                weekday = dow;
-	            }
-	        }
-	        if (week < 1 || week > weeksInYear(weekYear, dow, doy)) {
-	            getParsingFlags(config)._overflowWeeks = true;
-	        } else if (weekdayOverflow != null) {
-	            getParsingFlags(config)._overflowWeekday = true;
-	        } else {
-	            temp = dayOfYearFromWeeks(weekYear, week, weekday, dow, doy);
-	            config._a[YEAR] = temp.year;
-	            config._dayOfYear = temp.dayOfYear;
-	        }
-	    }
-
-	    // constant that refers to the ISO standard
-	    hooks.ISO_8601 = function () {};
-
-	    // constant that refers to the RFC 2822 form
-	    hooks.RFC_2822 = function () {};
-
-	    // date from string and format string
-	    function configFromStringAndFormat(config) {
-	        // TODO: Move this to another part of the creation flow to prevent circular deps
-	        if (config._f === hooks.ISO_8601) {
-	            configFromISO(config);
-	            return;
-	        }
-	        if (config._f === hooks.RFC_2822) {
-	            configFromRFC2822(config);
-	            return;
-	        }
-	        config._a = [];
-	        getParsingFlags(config).empty = true;
-
-	        // This array is used to make a Date, either with `new Date` or `Date.UTC`
-	        var string = '' + config._i,
-	            i,
-	            parsedInput,
-	            tokens,
-	            token,
-	            skipped,
-	            stringLength = string.length,
-	            totalParsedInputLength = 0,
-	            era,
-	            tokenLen;
-
-	        tokens =
-	            expandFormat(config._f, config._locale).match(formattingTokens) || [];
-	        tokenLen = tokens.length;
-	        for (i = 0; i < tokenLen; i++) {
-	            token = tokens[i];
-	            parsedInput = (string.match(getParseRegexForToken(token, config)) ||
-	                [])[0];
-	            if (parsedInput) {
-	                skipped = string.substr(0, string.indexOf(parsedInput));
-	                if (skipped.length > 0) {
-	                    getParsingFlags(config).unusedInput.push(skipped);
-	                }
-	                string = string.slice(
-	                    string.indexOf(parsedInput) + parsedInput.length
-	                );
-	                totalParsedInputLength += parsedInput.length;
-	            }
-	            // don't parse if it's not a known token
-	            if (formatTokenFunctions[token]) {
-	                if (parsedInput) {
-	                    getParsingFlags(config).empty = false;
-	                } else {
-	                    getParsingFlags(config).unusedTokens.push(token);
-	                }
-	                addTimeToArrayFromToken(token, parsedInput, config);
-	            } else if (config._strict && !parsedInput) {
-	                getParsingFlags(config).unusedTokens.push(token);
-	            }
-	        }
-
-	        // add remaining unparsed input length to the string
-	        getParsingFlags(config).charsLeftOver =
-	            stringLength - totalParsedInputLength;
-	        if (string.length > 0) {
-	            getParsingFlags(config).unusedInput.push(string);
-	        }
-
-	        // clear _12h flag if hour is <= 12
-	        if (
-	            config._a[HOUR] <= 12 &&
-	            getParsingFlags(config).bigHour === true &&
-	            config._a[HOUR] > 0
-	        ) {
-	            getParsingFlags(config).bigHour = undefined;
-	        }
-
-	        getParsingFlags(config).parsedDateParts = config._a.slice(0);
-	        getParsingFlags(config).meridiem = config._meridiem;
-	        // handle meridiem
-	        config._a[HOUR] = meridiemFixWrap(
-	            config._locale,
-	            config._a[HOUR],
-	            config._meridiem
-	        );
-
-	        // handle era
-	        era = getParsingFlags(config).era;
-	        if (era !== null) {
-	            config._a[YEAR] = config._locale.erasConvertYear(era, config._a[YEAR]);
-	        }
-
-	        configFromArray(config);
-	        checkOverflow(config);
-	    }
-
-	    function meridiemFixWrap(locale, hour, meridiem) {
-	        var isPm;
-
-	        if (meridiem == null) {
-	            // nothing to do
-	            return hour;
-	        }
-	        if (locale.meridiemHour != null) {
-	            return locale.meridiemHour(hour, meridiem);
-	        } else if (locale.isPM != null) {
-	            // Fallback
-	            isPm = locale.isPM(meridiem);
-	            if (isPm && hour < 12) {
-	                hour += 12;
-	            }
-	            if (!isPm && hour === 12) {
-	                hour = 0;
-	            }
-	            return hour;
-	        } else {
-	            // this is not supposed to happen
-	            return hour;
-	        }
-	    }
-
-	    // date from string and array of format strings
-	    function configFromStringAndArray(config) {
-	        var tempConfig,
-	            bestMoment,
-	            scoreToBeat,
-	            i,
-	            currentScore,
-	            validFormatFound,
-	            bestFormatIsValid = false,
-	            configfLen = config._f.length;
-
-	        if (configfLen === 0) {
-	            getParsingFlags(config).invalidFormat = true;
-	            config._d = new Date(NaN);
-	            return;
-	        }
-
-	        for (i = 0; i < configfLen; i++) {
-	            currentScore = 0;
-	            validFormatFound = false;
-	            tempConfig = copyConfig({}, config);
-	            if (config._useUTC != null) {
-	                tempConfig._useUTC = config._useUTC;
-	            }
-	            tempConfig._f = config._f[i];
-	            configFromStringAndFormat(tempConfig);
-
-	            if (isValid(tempConfig)) {
-	                validFormatFound = true;
-	            }
-
-	            // if there is any input that was not parsed add a penalty for that format
-	            currentScore += getParsingFlags(tempConfig).charsLeftOver;
-
-	            //or tokens
-	            currentScore += getParsingFlags(tempConfig).unusedTokens.length * 10;
-
-	            getParsingFlags(tempConfig).score = currentScore;
-
-	            if (!bestFormatIsValid) {
-	                if (
-	                    scoreToBeat == null ||
-	                    currentScore < scoreToBeat ||
-	                    validFormatFound
-	                ) {
-	                    scoreToBeat = currentScore;
-	                    bestMoment = tempConfig;
-	                    if (validFormatFound) {
-	                        bestFormatIsValid = true;
-	                    }
-	                }
-	            } else {
-	                if (currentScore < scoreToBeat) {
-	                    scoreToBeat = currentScore;
-	                    bestMoment = tempConfig;
-	                }
-	            }
-	        }
-
-	        extend(config, bestMoment || tempConfig);
-	    }
-
-	    function configFromObject(config) {
-	        if (config._d) {
-	            return;
-	        }
-
-	        var i = normalizeObjectUnits(config._i),
-	            dayOrDate = i.day === undefined ? i.date : i.day;
-	        config._a = map(
-	            [i.year, i.month, dayOrDate, i.hour, i.minute, i.second, i.millisecond],
-	            function (obj) {
-	                return obj && parseInt(obj, 10);
-	            }
-	        );
-
-	        configFromArray(config);
-	    }
-
-	    function createFromConfig(config) {
-	        var res = new Moment(checkOverflow(prepareConfig(config)));
-	        if (res._nextDay) {
-	            // Adding is smart enough around DST
-	            res.add(1, 'd');
-	            res._nextDay = undefined;
-	        }
-
-	        return res;
-	    }
-
-	    function prepareConfig(config) {
-	        var input = config._i,
-	            format = config._f;
-
-	        config._locale = config._locale || getLocale(config._l);
-
-	        if (input === null || (format === undefined && input === '')) {
-	            return createInvalid({ nullInput: true });
-	        }
-
-	        if (typeof input === 'string') {
-	            config._i = input = config._locale.preparse(input);
-	        }
-
-	        if (isMoment(input)) {
-	            return new Moment(checkOverflow(input));
-	        } else if (isDate(input)) {
-	            config._d = input;
-	        } else if (isArray(format)) {
-	            configFromStringAndArray(config);
-	        } else if (format) {
-	            configFromStringAndFormat(config);
-	        } else {
-	            configFromInput(config);
-	        }
-
-	        if (!isValid(config)) {
-	            config._d = null;
-	        }
-
-	        return config;
-	    }
-
-	    function configFromInput(config) {
-	        var input = config._i;
-	        if (isUndefined(input)) {
-	            config._d = new Date(hooks.now());
-	        } else if (isDate(input)) {
-	            config._d = new Date(input.valueOf());
-	        } else if (typeof input === 'string') {
-	            configFromString(config);
-	        } else if (isArray(input)) {
-	            config._a = map(input.slice(0), function (obj) {
-	                return parseInt(obj, 10);
-	            });
-	            configFromArray(config);
-	        } else if (isObject(input)) {
-	            configFromObject(config);
-	        } else if (isNumber(input)) {
-	            // from milliseconds
-	            config._d = new Date(input);
-	        } else {
-	            hooks.createFromInputFallback(config);
-	        }
-	    }
-
-	    function createLocalOrUTC(input, format, locale, strict, isUTC) {
-	        var c = {};
-
-	        if (format === true || format === false) {
-	            strict = format;
-	            format = undefined;
-	        }
-
-	        if (locale === true || locale === false) {
-	            strict = locale;
-	            locale = undefined;
-	        }
-
-	        if (
-	            (isObject(input) && isObjectEmpty(input)) ||
-	            (isArray(input) && input.length === 0)
-	        ) {
-	            input = undefined;
-	        }
-	        // object construction must be done this way.
-	        // https://github.com/moment/moment/issues/1423
-	        c._isAMomentObject = true;
-	        c._useUTC = c._isUTC = isUTC;
-	        c._l = locale;
-	        c._i = input;
-	        c._f = format;
-	        c._strict = strict;
-
-	        return createFromConfig(c);
-	    }
-
-	    function createLocal(input, format, locale, strict) {
-	        return createLocalOrUTC(input, format, locale, strict, false);
-	    }
-
-	    var prototypeMin = deprecate(
-	            'moment().min is deprecated, use moment.max instead. http://momentjs.com/guides/#/warnings/min-max/',
-	            function () {
-	                var other = createLocal.apply(null, arguments);
-	                if (this.isValid() && other.isValid()) {
-	                    return other < this ? this : other;
-	                } else {
-	                    return createInvalid();
-	                }
-	            }
-	        ),
-	        prototypeMax = deprecate(
-	            'moment().max is deprecated, use moment.min instead. http://momentjs.com/guides/#/warnings/min-max/',
-	            function () {
-	                var other = createLocal.apply(null, arguments);
-	                if (this.isValid() && other.isValid()) {
-	                    return other > this ? this : other;
-	                } else {
-	                    return createInvalid();
-	                }
-	            }
-	        );
-
-	    // Pick a moment m from moments so that m[fn](other) is true for all
-	    // other. This relies on the function fn to be transitive.
-	    //
-	    // moments should either be an array of moment objects or an array, whose
-	    // first element is an array of moment objects.
-	    function pickBy(fn, moments) {
-	        var res, i;
-	        if (moments.length === 1 && isArray(moments[0])) {
-	            moments = moments[0];
-	        }
-	        if (!moments.length) {
-	            return createLocal();
-	        }
-	        res = moments[0];
-	        for (i = 1; i < moments.length; ++i) {
-	            if (!moments[i].isValid() || moments[i][fn](res)) {
-	                res = moments[i];
-	            }
-	        }
-	        return res;
-	    }
-
-	    // TODO: Use [].sort instead?
-	    function min() {
-	        var args = [].slice.call(arguments, 0);
-
-	        return pickBy('isBefore', args);
-	    }
-
-	    function max() {
-	        var args = [].slice.call(arguments, 0);
-
-	        return pickBy('isAfter', args);
-	    }
-
-	    var now = function () {
-	        return Date.now ? Date.now() : +new Date();
-	    };
-
-	    var ordering = [
-	        'year',
-	        'quarter',
-	        'month',
-	        'week',
-	        'day',
-	        'hour',
-	        'minute',
-	        'second',
-	        'millisecond',
-	    ];
-
-	    function isDurationValid(m) {
-	        var key,
-	            unitHasDecimal = false,
-	            i,
-	            orderLen = ordering.length;
-	        for (key in m) {
-	            if (
-	                hasOwnProp(m, key) &&
-	                !(
-	                    indexOf.call(ordering, key) !== -1 &&
-	                    (m[key] == null || !isNaN(m[key]))
-	                )
-	            ) {
-	                return false;
-	            }
-	        }
-
-	        for (i = 0; i < orderLen; ++i) {
-	            if (m[ordering[i]]) {
-	                if (unitHasDecimal) {
-	                    return false; // only allow non-integers for smallest unit
-	                }
-	                if (parseFloat(m[ordering[i]]) !== toInt(m[ordering[i]])) {
-	                    unitHasDecimal = true;
-	                }
-	            }
-	        }
-
-	        return true;
-	    }
-
-	    function isValid$1() {
-	        return this._isValid;
-	    }
-
-	    function createInvalid$1() {
-	        return createDuration(NaN);
-	    }
-
-	    function Duration(duration) {
-	        var normalizedInput = normalizeObjectUnits(duration),
-	            years = normalizedInput.year || 0,
-	            quarters = normalizedInput.quarter || 0,
-	            months = normalizedInput.month || 0,
-	            weeks = normalizedInput.week || normalizedInput.isoWeek || 0,
-	            days = normalizedInput.day || 0,
-	            hours = normalizedInput.hour || 0,
-	            minutes = normalizedInput.minute || 0,
-	            seconds = normalizedInput.second || 0,
-	            milliseconds = normalizedInput.millisecond || 0;
-
-	        this._isValid = isDurationValid(normalizedInput);
-
-	        // representation for dateAddRemove
-	        this._milliseconds =
-	            +milliseconds +
-	            seconds * 1e3 + // 1000
-	            minutes * 6e4 + // 1000 * 60
-	            hours * 1000 * 60 * 60; //using 1000 * 60 * 60 instead of 36e5 to avoid floating point rounding errors https://github.com/moment/moment/issues/2978
-	        // Because of dateAddRemove treats 24 hours as different from a
-	        // day when working around DST, we need to store them separately
-	        this._days = +days + weeks * 7;
-	        // It is impossible to translate months into days without knowing
-	        // which months you are are talking about, so we have to store
-	        // it separately.
-	        this._months = +months + quarters * 3 + years * 12;
-
-	        this._data = {};
-
-	        this._locale = getLocale();
-
-	        this._bubble();
-	    }
-
-	    function isDuration(obj) {
-	        return obj instanceof Duration;
-	    }
-
-	    function absRound(number) {
-	        if (number < 0) {
-	            return Math.round(-1 * number) * -1;
-	        } else {
-	            return Math.round(number);
-	        }
-	    }
-
-	    // compare two arrays, return the number of differences
-	    function compareArrays(array1, array2, dontConvert) {
-	        var len = Math.min(array1.length, array2.length),
-	            lengthDiff = Math.abs(array1.length - array2.length),
-	            diffs = 0,
-	            i;
-	        for (i = 0; i < len; i++) {
-	            if (
-	                (dontConvert && array1[i] !== array2[i]) ||
-	                (!dontConvert && toInt(array1[i]) !== toInt(array2[i]))
-	            ) {
-	                diffs++;
-	            }
-	        }
-	        return diffs + lengthDiff;
-	    }
-
-	    // FORMATTING
-
-	    function offset(token, separator) {
-	        addFormatToken(token, 0, 0, function () {
-	            var offset = this.utcOffset(),
-	                sign = '+';
-	            if (offset < 0) {
-	                offset = -offset;
-	                sign = '-';
-	            }
-	            return (
-	                sign +
-	                zeroFill(~~(offset / 60), 2) +
-	                separator +
-	                zeroFill(~~offset % 60, 2)
-	            );
-	        });
-	    }
-
-	    offset('Z', ':');
-	    offset('ZZ', '');
-
-	    // PARSING
-
-	    addRegexToken('Z', matchShortOffset);
-	    addRegexToken('ZZ', matchShortOffset);
-	    addParseToken(['Z', 'ZZ'], function (input, array, config) {
-	        config._useUTC = true;
-	        config._tzm = offsetFromString(matchShortOffset, input);
-	    });
-
-	    // HELPERS
-
-	    // timezone chunker
-	    // '+10:00' > ['10',  '00']
-	    // '-1530'  > ['-15', '30']
-	    var chunkOffset = /([\+\-]|\d\d)/gi;
-
-	    function offsetFromString(matcher, string) {
-	        var matches = (string || '').match(matcher),
-	            chunk,
-	            parts,
-	            minutes;
-
-	        if (matches === null) {
-	            return null;
-	        }
-
-	        chunk = matches[matches.length - 1] || [];
-	        parts = (chunk + '').match(chunkOffset) || ['-', 0, 0];
-	        minutes = +(parts[1] * 60) + toInt(parts[2]);
-
-	        return minutes === 0 ? 0 : parts[0] === '+' ? minutes : -minutes;
-	    }
-
-	    // Return a moment from input, that is local/utc/zone equivalent to model.
-	    function cloneWithOffset(input, model) {
-	        var res, diff;
-	        if (model._isUTC) {
-	            res = model.clone();
-	            diff =
-	                (isMoment(input) || isDate(input)
-	                    ? input.valueOf()
-	                    : createLocal(input).valueOf()) - res.valueOf();
-	            // Use low-level api, because this fn is low-level api.
-	            res._d.setTime(res._d.valueOf() + diff);
-	            hooks.updateOffset(res, false);
-	            return res;
-	        } else {
-	            return createLocal(input).local();
-	        }
-	    }
-
-	    function getDateOffset(m) {
-	        // On Firefox.24 Date#getTimezoneOffset returns a floating point.
-	        // https://github.com/moment/moment/pull/1871
-	        return -Math.round(m._d.getTimezoneOffset());
-	    }
-
-	    // HOOKS
-
-	    // This function will be called whenever a moment is mutated.
-	    // It is intended to keep the offset in sync with the timezone.
-	    hooks.updateOffset = function () {};
-
-	    // MOMENTS
-
-	    // keepLocalTime = true means only change the timezone, without
-	    // affecting the local hour. So 5:31:26 +0300 --[utcOffset(2, true)]-->
-	    // 5:31:26 +0200 It is possible that 5:31:26 doesn't exist with offset
-	    // +0200, so we adjust the time as needed, to be valid.
-	    //
-	    // Keeping the time actually adds/subtracts (one hour)
-	    // from the actual represented time. That is why we call updateOffset
-	    // a second time. In case it wants us to change the offset again
-	    // _changeInProgress == true case, then we have to adjust, because
-	    // there is no such time in the given timezone.
-	    function getSetOffset(input, keepLocalTime, keepMinutes) {
-	        var offset = this._offset || 0,
-	            localAdjust;
-	        if (!this.isValid()) {
-	            return input != null ? this : NaN;
-	        }
-	        if (input != null) {
-	            if (typeof input === 'string') {
-	                input = offsetFromString(matchShortOffset, input);
-	                if (input === null) {
-	                    return this;
-	                }
-	            } else if (Math.abs(input) < 16 && !keepMinutes) {
-	                input = input * 60;
-	            }
-	            if (!this._isUTC && keepLocalTime) {
-	                localAdjust = getDateOffset(this);
-	            }
-	            this._offset = input;
-	            this._isUTC = true;
-	            if (localAdjust != null) {
-	                this.add(localAdjust, 'm');
-	            }
-	            if (offset !== input) {
-	                if (!keepLocalTime || this._changeInProgress) {
-	                    addSubtract(
-	                        this,
-	                        createDuration(input - offset, 'm'),
-	                        1,
-	                        false
-	                    );
-	                } else if (!this._changeInProgress) {
-	                    this._changeInProgress = true;
-	                    hooks.updateOffset(this, true);
-	                    this._changeInProgress = null;
-	                }
-	            }
-	            return this;
-	        } else {
-	            return this._isUTC ? offset : getDateOffset(this);
-	        }
-	    }
-
-	    function getSetZone(input, keepLocalTime) {
-	        if (input != null) {
-	            if (typeof input !== 'string') {
-	                input = -input;
-	            }
-
-	            this.utcOffset(input, keepLocalTime);
-
-	            return this;
-	        } else {
-	            return -this.utcOffset();
-	        }
-	    }
-
-	    function setOffsetToUTC(keepLocalTime) {
-	        return this.utcOffset(0, keepLocalTime);
-	    }
-
-	    function setOffsetToLocal(keepLocalTime) {
-	        if (this._isUTC) {
-	            this.utcOffset(0, keepLocalTime);
-	            this._isUTC = false;
-
-	            if (keepLocalTime) {
-	                this.subtract(getDateOffset(this), 'm');
-	            }
-	        }
-	        return this;
-	    }
-
-	    function setOffsetToParsedOffset() {
-	        if (this._tzm != null) {
-	            this.utcOffset(this._tzm, false, true);
-	        } else if (typeof this._i === 'string') {
-	            var tZone = offsetFromString(matchOffset, this._i);
-	            if (tZone != null) {
-	                this.utcOffset(tZone);
-	            } else {
-	                this.utcOffset(0, true);
-	            }
-	        }
-	        return this;
-	    }
-
-	    function hasAlignedHourOffset(input) {
-	        if (!this.isValid()) {
-	            return false;
-	        }
-	        input = input ? createLocal(input).utcOffset() : 0;
-
-	        return (this.utcOffset() - input) % 60 === 0;
-	    }
-
-	    function isDaylightSavingTime() {
-	        return (
-	            this.utcOffset() > this.clone().month(0).utcOffset() ||
-	            this.utcOffset() > this.clone().month(5).utcOffset()
-	        );
-	    }
-
-	    function isDaylightSavingTimeShifted() {
-	        if (!isUndefined(this._isDSTShifted)) {
-	            return this._isDSTShifted;
-	        }
-
-	        var c = {},
-	            other;
-
-	        copyConfig(c, this);
-	        c = prepareConfig(c);
-
-	        if (c._a) {
-	            other = c._isUTC ? createUTC(c._a) : createLocal(c._a);
-	            this._isDSTShifted =
-	                this.isValid() && compareArrays(c._a, other.toArray()) > 0;
-	        } else {
-	            this._isDSTShifted = false;
-	        }
-
-	        return this._isDSTShifted;
-	    }
-
-	    function isLocal() {
-	        return this.isValid() ? !this._isUTC : false;
-	    }
-
-	    function isUtcOffset() {
-	        return this.isValid() ? this._isUTC : false;
-	    }
-
-	    function isUtc() {
-	        return this.isValid() ? this._isUTC && this._offset === 0 : false;
-	    }
-
-	    // ASP.NET json date format regex
-	    var aspNetRegex = /^(-|\+)?(?:(\d*)[. ])?(\d+):(\d+)(?::(\d+)(\.\d*)?)?$/,
-	        // from http://docs.closure-library.googlecode.com/git/closure_goog_date_date.js.source.html
-	        // somewhat more in line with 4.4.3.2 2004 spec, but allows decimal anywhere
-	        // and further modified to allow for strings containing both week and day
-	        isoRegex =
-	            /^(-|\+)?P(?:([-+]?[0-9,.]*)Y)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)W)?(?:([-+]?[0-9,.]*)D)?(?:T(?:([-+]?[0-9,.]*)H)?(?:([-+]?[0-9,.]*)M)?(?:([-+]?[0-9,.]*)S)?)?$/;
-
-	    function createDuration(input, key) {
-	        var duration = input,
-	            // matching against regexp is expensive, do it on demand
-	            match = null,
-	            sign,
-	            ret,
-	            diffRes;
-
-	        if (isDuration(input)) {
-	            duration = {
-	                ms: input._milliseconds,
-	                d: input._days,
-	                M: input._months,
-	            };
-	        } else if (isNumber(input) || !isNaN(+input)) {
-	            duration = {};
-	            if (key) {
-	                duration[key] = +input;
-	            } else {
-	                duration.milliseconds = +input;
-	            }
-	        } else if ((match = aspNetRegex.exec(input))) {
-	            sign = match[1] === '-' ? -1 : 1;
-	            duration = {
-	                y: 0,
-	                d: toInt(match[DATE]) * sign,
-	                h: toInt(match[HOUR]) * sign,
-	                m: toInt(match[MINUTE]) * sign,
-	                s: toInt(match[SECOND]) * sign,
-	                ms: toInt(absRound(match[MILLISECOND] * 1000)) * sign, // the millisecond decimal point is included in the match
-	            };
-	        } else if ((match = isoRegex.exec(input))) {
-	            sign = match[1] === '-' ? -1 : 1;
-	            duration = {
-	                y: parseIso(match[2], sign),
-	                M: parseIso(match[3], sign),
-	                w: parseIso(match[4], sign),
-	                d: parseIso(match[5], sign),
-	                h: parseIso(match[6], sign),
-	                m: parseIso(match[7], sign),
-	                s: parseIso(match[8], sign),
-	            };
-	        } else if (duration == null) {
-	            // checks for null or undefined
-	            duration = {};
-	        } else if (
-	            typeof duration === 'object' &&
-	            ('from' in duration || 'to' in duration)
-	        ) {
-	            diffRes = momentsDifference(
-	                createLocal(duration.from),
-	                createLocal(duration.to)
-	            );
-
-	            duration = {};
-	            duration.ms = diffRes.milliseconds;
-	            duration.M = diffRes.months;
-	        }
-
-	        ret = new Duration(duration);
-
-	        if (isDuration(input) && hasOwnProp(input, '_locale')) {
-	            ret._locale = input._locale;
-	        }
-
-	        if (isDuration(input) && hasOwnProp(input, '_isValid')) {
-	            ret._isValid = input._isValid;
-	        }
-
-	        return ret;
-	    }
-
-	    createDuration.fn = Duration.prototype;
-	    createDuration.invalid = createInvalid$1;
-
-	    function parseIso(inp, sign) {
-	        // We'd normally use ~~inp for this, but unfortunately it also
-	        // converts floats to ints.
-	        // inp may be undefined, so careful calling replace on it.
-	        var res = inp && parseFloat(inp.replace(',', '.'));
-	        // apply sign while we're at it
-	        return (isNaN(res) ? 0 : res) * sign;
-	    }
-
-	    function positiveMomentsDifference(base, other) {
-	        var res = {};
-
-	        res.months =
-	            other.month() - base.month() + (other.year() - base.year()) * 12;
-	        if (base.clone().add(res.months, 'M').isAfter(other)) {
-	            --res.months;
-	        }
-
-	        res.milliseconds = +other - +base.clone().add(res.months, 'M');
-
-	        return res;
-	    }
-
-	    function momentsDifference(base, other) {
-	        var res;
-	        if (!(base.isValid() && other.isValid())) {
-	            return { milliseconds: 0, months: 0 };
-	        }
-
-	        other = cloneWithOffset(other, base);
-	        if (base.isBefore(other)) {
-	            res = positiveMomentsDifference(base, other);
-	        } else {
-	            res = positiveMomentsDifference(other, base);
-	            res.milliseconds = -res.milliseconds;
-	            res.months = -res.months;
-	        }
-
-	        return res;
-	    }
-
-	    // TODO: remove 'name' arg after deprecation is removed
-	    function createAdder(direction, name) {
-	        return function (val, period) {
-	            var dur, tmp;
-	            //invert the arguments, but complain about it
-	            if (period !== null && !isNaN(+period)) {
-	                deprecateSimple(
-	                    name,
-	                    'moment().' +
-	                        name +
-	                        '(period, number) is deprecated. Please use moment().' +
-	                        name +
-	                        '(number, period). ' +
-	                        'See http://momentjs.com/guides/#/warnings/add-inverted-param/ for more info.'
-	                );
-	                tmp = val;
-	                val = period;
-	                period = tmp;
-	            }
-
-	            dur = createDuration(val, period);
-	            addSubtract(this, dur, direction);
-	            return this;
-	        };
-	    }
-
-	    function addSubtract(mom, duration, isAdding, updateOffset) {
-	        var milliseconds = duration._milliseconds,
-	            days = absRound(duration._days),
-	            months = absRound(duration._months);
-
-	        if (!mom.isValid()) {
-	            // No op
-	            return;
-	        }
-
-	        updateOffset = updateOffset == null ? true : updateOffset;
-
-	        if (months) {
-	            setMonth(mom, get(mom, 'Month') + months * isAdding);
-	        }
-	        if (days) {
-	            set$1(mom, 'Date', get(mom, 'Date') + days * isAdding);
-	        }
-	        if (milliseconds) {
-	            mom._d.setTime(mom._d.valueOf() + milliseconds * isAdding);
-	        }
-	        if (updateOffset) {
-	            hooks.updateOffset(mom, days || months);
-	        }
-	    }
-
-	    var add = createAdder(1, 'add'),
-	        subtract = createAdder(-1, 'subtract');
-
-	    function isString(input) {
-	        return typeof input === 'string' || input instanceof String;
-	    }
-
-	    // type MomentInput = Moment | Date | string | number | (number | string)[] | MomentInputObject | void; // null | undefined
-	    function isMomentInput(input) {
-	        return (
-	            isMoment(input) ||
-	            isDate(input) ||
-	            isString(input) ||
-	            isNumber(input) ||
-	            isNumberOrStringArray(input) ||
-	            isMomentInputObject(input) ||
-	            input === null ||
-	            input === undefined
-	        );
-	    }
-
-	    function isMomentInputObject(input) {
-	        var objectTest = isObject(input) && !isObjectEmpty(input),
-	            propertyTest = false,
-	            properties = [
-	                'years',
-	                'year',
-	                'y',
-	                'months',
-	                'month',
-	                'M',
-	                'days',
-	                'day',
-	                'd',
-	                'dates',
-	                'date',
-	                'D',
-	                'hours',
-	                'hour',
-	                'h',
-	                'minutes',
-	                'minute',
-	                'm',
-	                'seconds',
-	                'second',
-	                's',
-	                'milliseconds',
-	                'millisecond',
-	                'ms',
-	            ],
-	            i,
-	            property,
-	            propertyLen = properties.length;
-
-	        for (i = 0; i < propertyLen; i += 1) {
-	            property = properties[i];
-	            propertyTest = propertyTest || hasOwnProp(input, property);
-	        }
-
-	        return objectTest && propertyTest;
-	    }
-
-	    function isNumberOrStringArray(input) {
-	        var arrayTest = isArray(input),
-	            dataTypeTest = false;
-	        if (arrayTest) {
-	            dataTypeTest =
-	                input.filter(function (item) {
-	                    return !isNumber(item) && isString(input);
-	                }).length === 0;
-	        }
-	        return arrayTest && dataTypeTest;
-	    }
-
-	    function isCalendarSpec(input) {
-	        var objectTest = isObject(input) && !isObjectEmpty(input),
-	            propertyTest = false,
-	            properties = [
-	                'sameDay',
-	                'nextDay',
-	                'lastDay',
-	                'nextWeek',
-	                'lastWeek',
-	                'sameElse',
-	            ],
-	            i,
-	            property;
-
-	        for (i = 0; i < properties.length; i += 1) {
-	            property = properties[i];
-	            propertyTest = propertyTest || hasOwnProp(input, property);
-	        }
-
-	        return objectTest && propertyTest;
-	    }
-
-	    function getCalendarFormat(myMoment, now) {
-	        var diff = myMoment.diff(now, 'days', true);
-	        return diff < -6
-	            ? 'sameElse'
-	            : diff < -1
-	              ? 'lastWeek'
-	              : diff < 0
-	                ? 'lastDay'
-	                : diff < 1
-	                  ? 'sameDay'
-	                  : diff < 2
-	                    ? 'nextDay'
-	                    : diff < 7
-	                      ? 'nextWeek'
-	                      : 'sameElse';
-	    }
-
-	    function calendar$1(time, formats) {
-	        // Support for single parameter, formats only overload to the calendar function
-	        if (arguments.length === 1) {
-	            if (!arguments[0]) {
-	                time = undefined;
-	                formats = undefined;
-	            } else if (isMomentInput(arguments[0])) {
-	                time = arguments[0];
-	                formats = undefined;
-	            } else if (isCalendarSpec(arguments[0])) {
-	                formats = arguments[0];
-	                time = undefined;
-	            }
-	        }
-	        // We want to compare the start of today, vs this.
-	        // Getting start-of-today depends on whether we're local/utc/offset or not.
-	        var now = time || createLocal(),
-	            sod = cloneWithOffset(now, this).startOf('day'),
-	            format = hooks.calendarFormat(this, sod) || 'sameElse',
-	            output =
-	                formats &&
-	                (isFunction(formats[format])
-	                    ? formats[format].call(this, now)
-	                    : formats[format]);
-
-	        return this.format(
-	            output || this.localeData().calendar(format, this, createLocal(now))
-	        );
-	    }
-
-	    function clone() {
-	        return new Moment(this);
-	    }
-
-	    function isAfter(input, units) {
-	        var localInput = isMoment(input) ? input : createLocal(input);
-	        if (!(this.isValid() && localInput.isValid())) {
-	            return false;
-	        }
-	        units = normalizeUnits(units) || 'millisecond';
-	        if (units === 'millisecond') {
-	            return this.valueOf() > localInput.valueOf();
-	        } else {
-	            return localInput.valueOf() < this.clone().startOf(units).valueOf();
-	        }
-	    }
-
-	    function isBefore(input, units) {
-	        var localInput = isMoment(input) ? input : createLocal(input);
-	        if (!(this.isValid() && localInput.isValid())) {
-	            return false;
-	        }
-	        units = normalizeUnits(units) || 'millisecond';
-	        if (units === 'millisecond') {
-	            return this.valueOf() < localInput.valueOf();
-	        } else {
-	            return this.clone().endOf(units).valueOf() < localInput.valueOf();
-	        }
-	    }
-
-	    function isBetween(from, to, units, inclusivity) {
-	        var localFrom = isMoment(from) ? from : createLocal(from),
-	            localTo = isMoment(to) ? to : createLocal(to);
-	        if (!(this.isValid() && localFrom.isValid() && localTo.isValid())) {
-	            return false;
-	        }
-	        inclusivity = inclusivity || '()';
-	        return (
-	            (inclusivity[0] === '('
-	                ? this.isAfter(localFrom, units)
-	                : !this.isBefore(localFrom, units)) &&
-	            (inclusivity[1] === ')'
-	                ? this.isBefore(localTo, units)
-	                : !this.isAfter(localTo, units))
-	        );
-	    }
-
-	    function isSame(input, units) {
-	        var localInput = isMoment(input) ? input : createLocal(input),
-	            inputMs;
-	        if (!(this.isValid() && localInput.isValid())) {
-	            return false;
-	        }
-	        units = normalizeUnits(units) || 'millisecond';
-	        if (units === 'millisecond') {
-	            return this.valueOf() === localInput.valueOf();
-	        } else {
-	            inputMs = localInput.valueOf();
-	            return (
-	                this.clone().startOf(units).valueOf() <= inputMs &&
-	                inputMs <= this.clone().endOf(units).valueOf()
-	            );
-	        }
-	    }
-
-	    function isSameOrAfter(input, units) {
-	        return this.isSame(input, units) || this.isAfter(input, units);
-	    }
-
-	    function isSameOrBefore(input, units) {
-	        return this.isSame(input, units) || this.isBefore(input, units);
-	    }
-
-	    function diff(input, units, asFloat) {
-	        var that, zoneDelta, output;
-
-	        if (!this.isValid()) {
-	            return NaN;
-	        }
-
-	        that = cloneWithOffset(input, this);
-
-	        if (!that.isValid()) {
-	            return NaN;
-	        }
-
-	        zoneDelta = (that.utcOffset() - this.utcOffset()) * 6e4;
-
-	        units = normalizeUnits(units);
-
-	        switch (units) {
-	            case 'year':
-	                output = monthDiff(this, that) / 12;
-	                break;
-	            case 'month':
-	                output = monthDiff(this, that);
-	                break;
-	            case 'quarter':
-	                output = monthDiff(this, that) / 3;
-	                break;
-	            case 'second':
-	                output = (this - that) / 1e3;
-	                break; // 1000
-	            case 'minute':
-	                output = (this - that) / 6e4;
-	                break; // 1000 * 60
-	            case 'hour':
-	                output = (this - that) / 36e5;
-	                break; // 1000 * 60 * 60
-	            case 'day':
-	                output = (this - that - zoneDelta) / 864e5;
-	                break; // 1000 * 60 * 60 * 24, negate dst
-	            case 'week':
-	                output = (this - that - zoneDelta) / 6048e5;
-	                break; // 1000 * 60 * 60 * 24 * 7, negate dst
-	            default:
-	                output = this - that;
-	        }
-
-	        return asFloat ? output : absFloor(output);
-	    }
-
-	    function monthDiff(a, b) {
-	        if (a.date() < b.date()) {
-	            // end-of-month calculations work correct when the start month has more
-	            // days than the end month.
-	            return -monthDiff(b, a);
-	        }
-	        // difference in months
-	        var wholeMonthDiff = (b.year() - a.year()) * 12 + (b.month() - a.month()),
-	            // b is in (anchor - 1 month, anchor + 1 month)
-	            anchor = a.clone().add(wholeMonthDiff, 'months'),
-	            anchor2,
-	            adjust;
-
-	        if (b - anchor < 0) {
-	            anchor2 = a.clone().add(wholeMonthDiff - 1, 'months');
-	            // linear across the month
-	            adjust = (b - anchor) / (anchor - anchor2);
-	        } else {
-	            anchor2 = a.clone().add(wholeMonthDiff + 1, 'months');
-	            // linear across the month
-	            adjust = (b - anchor) / (anchor2 - anchor);
-	        }
-
-	        //check for negative zero, return zero if negative zero
-	        return -(wholeMonthDiff + adjust) || 0;
-	    }
-
-	    hooks.defaultFormat = 'YYYY-MM-DDTHH:mm:ssZ';
-	    hooks.defaultFormatUtc = 'YYYY-MM-DDTHH:mm:ss[Z]';
-
-	    function toString() {
-	        return this.clone().locale('en').format('ddd MMM DD YYYY HH:mm:ss [GMT]ZZ');
-	    }
-
-	    function toISOString(keepOffset) {
-	        if (!this.isValid()) {
-	            return null;
-	        }
-	        var utc = keepOffset !== true,
-	            m = utc ? this.clone().utc() : this;
-	        if (m.year() < 0 || m.year() > 9999) {
-	            return formatMoment(
-	                m,
-	                utc
-	                    ? 'YYYYYY-MM-DD[T]HH:mm:ss.SSS[Z]'
-	                    : 'YYYYYY-MM-DD[T]HH:mm:ss.SSSZ'
-	            );
-	        }
-	        if (isFunction(Date.prototype.toISOString)) {
-	            // native implementation is ~50x faster, use it when we can
-	            if (utc) {
-	                return this.toDate().toISOString();
-	            } else {
-	                return new Date(this.valueOf() + this.utcOffset() * 60 * 1000)
-	                    .toISOString()
-	                    .replace('Z', formatMoment(m, 'Z'));
-	            }
-	        }
-	        return formatMoment(
-	            m,
-	            utc ? 'YYYY-MM-DD[T]HH:mm:ss.SSS[Z]' : 'YYYY-MM-DD[T]HH:mm:ss.SSSZ'
-	        );
-	    }
-
-	    /**
-	     * Return a human readable representation of a moment that can
-	     * also be evaluated to get a new moment which is the same
-	     *
-	     * @link https://nodejs.org/dist/latest/docs/api/util.html#util_custom_inspect_function_on_objects
-	     */
-	    function inspect() {
-	        if (!this.isValid()) {
-	            return 'moment.invalid(/* ' + this._i + ' */)';
-	        }
-	        var func = 'moment',
-	            zone = '',
-	            prefix,
-	            year,
-	            datetime,
-	            suffix;
-	        if (!this.isLocal()) {
-	            func = this.utcOffset() === 0 ? 'moment.utc' : 'moment.parseZone';
-	            zone = 'Z';
-	        }
-	        prefix = '[' + func + '("]';
-	        year = 0 <= this.year() && this.year() <= 9999 ? 'YYYY' : 'YYYYYY';
-	        datetime = '-MM-DD[T]HH:mm:ss.SSS';
-	        suffix = zone + '[")]';
-
-	        return this.format(prefix + year + datetime + suffix);
-	    }
-
-	    function format(inputString) {
-	        if (!inputString) {
-	            inputString = this.isUtc()
-	                ? hooks.defaultFormatUtc
-	                : hooks.defaultFormat;
-	        }
-	        var output = formatMoment(this, inputString);
-	        return this.localeData().postformat(output);
-	    }
-
-	    function from(time, withoutSuffix) {
-	        if (
-	            this.isValid() &&
-	            ((isMoment(time) && time.isValid()) || createLocal(time).isValid())
-	        ) {
-	            return createDuration({ to: this, from: time })
-	                .locale(this.locale())
-	                .humanize(!withoutSuffix);
-	        } else {
-	            return this.localeData().invalidDate();
-	        }
-	    }
-
-	    function fromNow(withoutSuffix) {
-	        return this.from(createLocal(), withoutSuffix);
-	    }
-
-	    function to(time, withoutSuffix) {
-	        if (
-	            this.isValid() &&
-	            ((isMoment(time) && time.isValid()) || createLocal(time).isValid())
-	        ) {
-	            return createDuration({ from: this, to: time })
-	                .locale(this.locale())
-	                .humanize(!withoutSuffix);
-	        } else {
-	            return this.localeData().invalidDate();
-	        }
-	    }
-
-	    function toNow(withoutSuffix) {
-	        return this.to(createLocal(), withoutSuffix);
-	    }
-
-	    // If passed a locale key, it will set the locale for this
-	    // instance.  Otherwise, it will return the locale configuration
-	    // variables for this instance.
-	    function locale(key) {
-	        var newLocaleData;
-
-	        if (key === undefined) {
-	            return this._locale._abbr;
-	        } else {
-	            newLocaleData = getLocale(key);
-	            if (newLocaleData != null) {
-	                this._locale = newLocaleData;
-	            }
-	            return this;
-	        }
-	    }
-
-	    var lang = deprecate(
-	        'moment().lang() is deprecated. Instead, use moment().localeData() to get the language configuration. Use moment().locale() to change languages.',
-	        function (key) {
-	            if (key === undefined) {
-	                return this.localeData();
-	            } else {
-	                return this.locale(key);
-	            }
-	        }
-	    );
-
-	    function localeData() {
-	        return this._locale;
-	    }
-
-	    var MS_PER_SECOND = 1000,
-	        MS_PER_MINUTE = 60 * MS_PER_SECOND,
-	        MS_PER_HOUR = 60 * MS_PER_MINUTE,
-	        MS_PER_400_YEARS = (365 * 400 + 97) * 24 * MS_PER_HOUR;
-
-	    // actual modulo - handles negative numbers (for dates before 1970):
-	    function mod$1(dividend, divisor) {
-	        return ((dividend % divisor) + divisor) % divisor;
-	    }
-
-	    function localStartOfDate(y, m, d) {
-	        // the date constructor remaps years 0-99 to 1900-1999
-	        if (y < 100 && y >= 0) {
-	            // preserve leap years using a full 400 year cycle, then reset
-	            return new Date(y + 400, m, d) - MS_PER_400_YEARS;
-	        } else {
-	            return new Date(y, m, d).valueOf();
-	        }
-	    }
-
-	    function utcStartOfDate(y, m, d) {
-	        // Date.UTC remaps years 0-99 to 1900-1999
-	        if (y < 100 && y >= 0) {
-	            // preserve leap years using a full 400 year cycle, then reset
-	            return Date.UTC(y + 400, m, d) - MS_PER_400_YEARS;
-	        } else {
-	            return Date.UTC(y, m, d);
-	        }
-	    }
-
-	    function startOf(units) {
-	        var time, startOfDate;
-	        units = normalizeUnits(units);
-	        if (units === undefined || units === 'millisecond' || !this.isValid()) {
-	            return this;
-	        }
-
-	        startOfDate = this._isUTC ? utcStartOfDate : localStartOfDate;
-
-	        switch (units) {
-	            case 'year':
-	                time = startOfDate(this.year(), 0, 1);
-	                break;
-	            case 'quarter':
-	                time = startOfDate(
-	                    this.year(),
-	                    this.month() - (this.month() % 3),
-	                    1
-	                );
-	                break;
-	            case 'month':
-	                time = startOfDate(this.year(), this.month(), 1);
-	                break;
-	            case 'week':
-	                time = startOfDate(
-	                    this.year(),
-	                    this.month(),
-	                    this.date() - this.weekday()
-	                );
-	                break;
-	            case 'isoWeek':
-	                time = startOfDate(
-	                    this.year(),
-	                    this.month(),
-	                    this.date() - (this.isoWeekday() - 1)
-	                );
-	                break;
-	            case 'day':
-	            case 'date':
-	                time = startOfDate(this.year(), this.month(), this.date());
-	                break;
-	            case 'hour':
-	                time = this._d.valueOf();
-	                time -= mod$1(
-	                    time + (this._isUTC ? 0 : this.utcOffset() * MS_PER_MINUTE),
-	                    MS_PER_HOUR
-	                );
-	                break;
-	            case 'minute':
-	                time = this._d.valueOf();
-	                time -= mod$1(time, MS_PER_MINUTE);
-	                break;
-	            case 'second':
-	                time = this._d.valueOf();
-	                time -= mod$1(time, MS_PER_SECOND);
-	                break;
-	        }
-
-	        this._d.setTime(time);
-	        hooks.updateOffset(this, true);
-	        return this;
-	    }
-
-	    function endOf(units) {
-	        var time, startOfDate;
-	        units = normalizeUnits(units);
-	        if (units === undefined || units === 'millisecond' || !this.isValid()) {
-	            return this;
-	        }
-
-	        startOfDate = this._isUTC ? utcStartOfDate : localStartOfDate;
-
-	        switch (units) {
-	            case 'year':
-	                time = startOfDate(this.year() + 1, 0, 1) - 1;
-	                break;
-	            case 'quarter':
-	                time =
-	                    startOfDate(
-	                        this.year(),
-	                        this.month() - (this.month() % 3) + 3,
-	                        1
-	                    ) - 1;
-	                break;
-	            case 'month':
-	                time = startOfDate(this.year(), this.month() + 1, 1) - 1;
-	                break;
-	            case 'week':
-	                time =
-	                    startOfDate(
-	                        this.year(),
-	                        this.month(),
-	                        this.date() - this.weekday() + 7
-	                    ) - 1;
-	                break;
-	            case 'isoWeek':
-	                time =
-	                    startOfDate(
-	                        this.year(),
-	                        this.month(),
-	                        this.date() - (this.isoWeekday() - 1) + 7
-	                    ) - 1;
-	                break;
-	            case 'day':
-	            case 'date':
-	                time = startOfDate(this.year(), this.month(), this.date() + 1) - 1;
-	                break;
-	            case 'hour':
-	                time = this._d.valueOf();
-	                time +=
-	                    MS_PER_HOUR -
-	                    mod$1(
-	                        time + (this._isUTC ? 0 : this.utcOffset() * MS_PER_MINUTE),
-	                        MS_PER_HOUR
-	                    ) -
-	                    1;
-	                break;
-	            case 'minute':
-	                time = this._d.valueOf();
-	                time += MS_PER_MINUTE - mod$1(time, MS_PER_MINUTE) - 1;
-	                break;
-	            case 'second':
-	                time = this._d.valueOf();
-	                time += MS_PER_SECOND - mod$1(time, MS_PER_SECOND) - 1;
-	                break;
-	        }
-
-	        this._d.setTime(time);
-	        hooks.updateOffset(this, true);
-	        return this;
-	    }
-
-	    function valueOf() {
-	        return this._d.valueOf() - (this._offset || 0) * 60000;
-	    }
-
-	    function unix() {
-	        return Math.floor(this.valueOf() / 1000);
-	    }
-
-	    function toDate() {
-	        return new Date(this.valueOf());
-	    }
-
-	    function toArray() {
-	        var m = this;
-	        return [
-	            m.year(),
-	            m.month(),
-	            m.date(),
-	            m.hour(),
-	            m.minute(),
-	            m.second(),
-	            m.millisecond(),
-	        ];
-	    }
-
-	    function toObject() {
-	        var m = this;
-	        return {
-	            years: m.year(),
-	            months: m.month(),
-	            date: m.date(),
-	            hours: m.hours(),
-	            minutes: m.minutes(),
-	            seconds: m.seconds(),
-	            milliseconds: m.milliseconds(),
-	        };
-	    }
-
-	    function toJSON() {
-	        // new Date(NaN).toJSON() === null
-	        return this.isValid() ? this.toISOString() : null;
-	    }
-
-	    function isValid$2() {
-	        return isValid(this);
-	    }
-
-	    function parsingFlags() {
-	        return extend({}, getParsingFlags(this));
-	    }
-
-	    function invalidAt() {
-	        return getParsingFlags(this).overflow;
-	    }
-
-	    function creationData() {
-	        return {
-	            input: this._i,
-	            format: this._f,
-	            locale: this._locale,
-	            isUTC: this._isUTC,
-	            strict: this._strict,
-	        };
-	    }
-
-	    addFormatToken('N', 0, 0, 'eraAbbr');
-	    addFormatToken('NN', 0, 0, 'eraAbbr');
-	    addFormatToken('NNN', 0, 0, 'eraAbbr');
-	    addFormatToken('NNNN', 0, 0, 'eraName');
-	    addFormatToken('NNNNN', 0, 0, 'eraNarrow');
-
-	    addFormatToken('y', ['y', 1], 'yo', 'eraYear');
-	    addFormatToken('y', ['yy', 2], 0, 'eraYear');
-	    addFormatToken('y', ['yyy', 3], 0, 'eraYear');
-	    addFormatToken('y', ['yyyy', 4], 0, 'eraYear');
-
-	    addRegexToken('N', matchEraAbbr);
-	    addRegexToken('NN', matchEraAbbr);
-	    addRegexToken('NNN', matchEraAbbr);
-	    addRegexToken('NNNN', matchEraName);
-	    addRegexToken('NNNNN', matchEraNarrow);
-
-	    addParseToken(
-	        ['N', 'NN', 'NNN', 'NNNN', 'NNNNN'],
-	        function (input, array, config, token) {
-	            var era = config._locale.erasParse(input, token, config._strict);
-	            if (era) {
-	                getParsingFlags(config).era = era;
-	            } else {
-	                getParsingFlags(config).invalidEra = input;
-	            }
-	        }
-	    );
-
-	    addRegexToken('y', matchUnsigned);
-	    addRegexToken('yy', matchUnsigned);
-	    addRegexToken('yyy', matchUnsigned);
-	    addRegexToken('yyyy', matchUnsigned);
-	    addRegexToken('yo', matchEraYearOrdinal);
-
-	    addParseToken(['y', 'yy', 'yyy', 'yyyy'], YEAR);
-	    addParseToken(['yo'], function (input, array, config, token) {
-	        var match;
-	        if (config._locale._eraYearOrdinalRegex) {
-	            match = input.match(config._locale._eraYearOrdinalRegex);
-	        }
-
-	        if (config._locale.eraYearOrdinalParse) {
-	            array[YEAR] = config._locale.eraYearOrdinalParse(input, match);
-	        } else {
-	            array[YEAR] = parseInt(input, 10);
-	        }
-	    });
-
-	    function localeEras(m, format) {
-	        var i,
-	            l,
-	            date,
-	            eras = this._eras || getLocale('en')._eras;
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            switch (typeof eras[i].since) {
-	                case 'string':
-	                    // truncate time
-	                    date = hooks(eras[i].since).startOf('day');
-	                    eras[i].since = date.valueOf();
-	                    break;
-	            }
-
-	            switch (typeof eras[i].until) {
-	                case 'undefined':
-	                    eras[i].until = +Infinity;
-	                    break;
-	                case 'string':
-	                    // truncate time
-	                    date = hooks(eras[i].until).startOf('day').valueOf();
-	                    eras[i].until = date.valueOf();
-	                    break;
-	            }
-	        }
-	        return eras;
-	    }
-
-	    function localeErasParse(eraName, format, strict) {
-	        var i,
-	            l,
-	            eras = this.eras(),
-	            name,
-	            abbr,
-	            narrow;
-	        eraName = eraName.toUpperCase();
-
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            name = eras[i].name.toUpperCase();
-	            abbr = eras[i].abbr.toUpperCase();
-	            narrow = eras[i].narrow.toUpperCase();
-
-	            if (strict) {
-	                switch (format) {
-	                    case 'N':
-	                    case 'NN':
-	                    case 'NNN':
-	                        if (abbr === eraName) {
-	                            return eras[i];
-	                        }
-	                        break;
-
-	                    case 'NNNN':
-	                        if (name === eraName) {
-	                            return eras[i];
-	                        }
-	                        break;
-
-	                    case 'NNNNN':
-	                        if (narrow === eraName) {
-	                            return eras[i];
-	                        }
-	                        break;
-	                }
-	            } else if ([name, abbr, narrow].indexOf(eraName) >= 0) {
-	                return eras[i];
-	            }
-	        }
-	    }
-
-	    function localeErasConvertYear(era, year) {
-	        var dir = era.since <= era.until ? +1 : -1;
-	        if (year === undefined) {
-	            return hooks(era.since).year();
-	        } else {
-	            return hooks(era.since).year() + (year - era.offset) * dir;
-	        }
-	    }
-
-	    function getEraName() {
-	        var i,
-	            l,
-	            val,
-	            eras = this.localeData().eras();
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            // truncate time
-	            val = this.clone().startOf('day').valueOf();
-
-	            if (eras[i].since <= val && val <= eras[i].until) {
-	                return eras[i].name;
-	            }
-	            if (eras[i].until <= val && val <= eras[i].since) {
-	                return eras[i].name;
-	            }
-	        }
-
-	        return '';
-	    }
-
-	    function getEraNarrow() {
-	        var i,
-	            l,
-	            val,
-	            eras = this.localeData().eras();
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            // truncate time
-	            val = this.clone().startOf('day').valueOf();
-
-	            if (eras[i].since <= val && val <= eras[i].until) {
-	                return eras[i].narrow;
-	            }
-	            if (eras[i].until <= val && val <= eras[i].since) {
-	                return eras[i].narrow;
-	            }
-	        }
-
-	        return '';
-	    }
-
-	    function getEraAbbr() {
-	        var i,
-	            l,
-	            val,
-	            eras = this.localeData().eras();
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            // truncate time
-	            val = this.clone().startOf('day').valueOf();
-
-	            if (eras[i].since <= val && val <= eras[i].until) {
-	                return eras[i].abbr;
-	            }
-	            if (eras[i].until <= val && val <= eras[i].since) {
-	                return eras[i].abbr;
-	            }
-	        }
-
-	        return '';
-	    }
-
-	    function getEraYear() {
-	        var i,
-	            l,
-	            dir,
-	            val,
-	            eras = this.localeData().eras();
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            dir = eras[i].since <= eras[i].until ? +1 : -1;
-
-	            // truncate time
-	            val = this.clone().startOf('day').valueOf();
-
-	            if (
-	                (eras[i].since <= val && val <= eras[i].until) ||
-	                (eras[i].until <= val && val <= eras[i].since)
-	            ) {
-	                return (
-	                    (this.year() - hooks(eras[i].since).year()) * dir +
-	                    eras[i].offset
-	                );
-	            }
-	        }
-
-	        return this.year();
-	    }
-
-	    function erasNameRegex(isStrict) {
-	        if (!hasOwnProp(this, '_erasNameRegex')) {
-	            computeErasParse.call(this);
-	        }
-	        return isStrict ? this._erasNameRegex : this._erasRegex;
-	    }
-
-	    function erasAbbrRegex(isStrict) {
-	        if (!hasOwnProp(this, '_erasAbbrRegex')) {
-	            computeErasParse.call(this);
-	        }
-	        return isStrict ? this._erasAbbrRegex : this._erasRegex;
-	    }
-
-	    function erasNarrowRegex(isStrict) {
-	        if (!hasOwnProp(this, '_erasNarrowRegex')) {
-	            computeErasParse.call(this);
-	        }
-	        return isStrict ? this._erasNarrowRegex : this._erasRegex;
-	    }
-
-	    function matchEraAbbr(isStrict, locale) {
-	        return locale.erasAbbrRegex(isStrict);
-	    }
-
-	    function matchEraName(isStrict, locale) {
-	        return locale.erasNameRegex(isStrict);
-	    }
-
-	    function matchEraNarrow(isStrict, locale) {
-	        return locale.erasNarrowRegex(isStrict);
-	    }
-
-	    function matchEraYearOrdinal(isStrict, locale) {
-	        return locale._eraYearOrdinalRegex || matchUnsigned;
-	    }
-
-	    function computeErasParse() {
-	        var abbrPieces = [],
-	            namePieces = [],
-	            narrowPieces = [],
-	            mixedPieces = [],
-	            i,
-	            l,
-	            erasName,
-	            erasAbbr,
-	            erasNarrow,
-	            eras = this.eras();
-
-	        for (i = 0, l = eras.length; i < l; ++i) {
-	            erasName = regexEscape(eras[i].name);
-	            erasAbbr = regexEscape(eras[i].abbr);
-	            erasNarrow = regexEscape(eras[i].narrow);
-
-	            namePieces.push(erasName);
-	            abbrPieces.push(erasAbbr);
-	            narrowPieces.push(erasNarrow);
-	            mixedPieces.push(erasName);
-	            mixedPieces.push(erasAbbr);
-	            mixedPieces.push(erasNarrow);
-	        }
-
-	        this._erasRegex = new RegExp('^(' + mixedPieces.join('|') + ')', 'i');
-	        this._erasNameRegex = new RegExp('^(' + namePieces.join('|') + ')', 'i');
-	        this._erasAbbrRegex = new RegExp('^(' + abbrPieces.join('|') + ')', 'i');
-	        this._erasNarrowRegex = new RegExp(
-	            '^(' + narrowPieces.join('|') + ')',
-	            'i'
-	        );
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken(0, ['gg', 2], 0, function () {
-	        return this.weekYear() % 100;
-	    });
-
-	    addFormatToken(0, ['GG', 2], 0, function () {
-	        return this.isoWeekYear() % 100;
-	    });
-
-	    function addWeekYearFormatToken(token, getter) {
-	        addFormatToken(0, [token, token.length], 0, getter);
-	    }
-
-	    addWeekYearFormatToken('gggg', 'weekYear');
-	    addWeekYearFormatToken('ggggg', 'weekYear');
-	    addWeekYearFormatToken('GGGG', 'isoWeekYear');
-	    addWeekYearFormatToken('GGGGG', 'isoWeekYear');
-
-	    // ALIASES
-
-	    // PARSING
-
-	    addRegexToken('G', matchSigned);
-	    addRegexToken('g', matchSigned);
-	    addRegexToken('GG', match1to2, match2);
-	    addRegexToken('gg', match1to2, match2);
-	    addRegexToken('GGGG', match1to4, match4);
-	    addRegexToken('gggg', match1to4, match4);
-	    addRegexToken('GGGGG', match1to6, match6);
-	    addRegexToken('ggggg', match1to6, match6);
-
-	    addWeekParseToken(
-	        ['gggg', 'ggggg', 'GGGG', 'GGGGG'],
-	        function (input, week, config, token) {
-	            week[token.substr(0, 2)] = toInt(input);
-	        }
-	    );
-
-	    addWeekParseToken(['gg', 'GG'], function (input, week, config, token) {
-	        week[token] = hooks.parseTwoDigitYear(input);
-	    });
-
-	    // MOMENTS
-
-	    function getSetWeekYear(input) {
-	        return getSetWeekYearHelper.call(
-	            this,
-	            input,
-	            this.week(),
-	            this.weekday() + this.localeData()._week.dow,
-	            this.localeData()._week.dow,
-	            this.localeData()._week.doy
-	        );
-	    }
-
-	    function getSetISOWeekYear(input) {
-	        return getSetWeekYearHelper.call(
-	            this,
-	            input,
-	            this.isoWeek(),
-	            this.isoWeekday(),
-	            1,
-	            4
-	        );
-	    }
-
-	    function getISOWeeksInYear() {
-	        return weeksInYear(this.year(), 1, 4);
-	    }
-
-	    function getISOWeeksInISOWeekYear() {
-	        return weeksInYear(this.isoWeekYear(), 1, 4);
-	    }
-
-	    function getWeeksInYear() {
-	        var weekInfo = this.localeData()._week;
-	        return weeksInYear(this.year(), weekInfo.dow, weekInfo.doy);
-	    }
-
-	    function getWeeksInWeekYear() {
-	        var weekInfo = this.localeData()._week;
-	        return weeksInYear(this.weekYear(), weekInfo.dow, weekInfo.doy);
-	    }
-
-	    function getSetWeekYearHelper(input, week, weekday, dow, doy) {
-	        var weeksTarget;
-	        if (input == null) {
-	            return weekOfYear(this, dow, doy).year;
-	        } else {
-	            weeksTarget = weeksInYear(input, dow, doy);
-	            if (week > weeksTarget) {
-	                week = weeksTarget;
-	            }
-	            return setWeekAll.call(this, input, week, weekday, dow, doy);
-	        }
-	    }
-
-	    function setWeekAll(weekYear, week, weekday, dow, doy) {
-	        var dayOfYearData = dayOfYearFromWeeks(weekYear, week, weekday, dow, doy),
-	            date = createUTCDate(dayOfYearData.year, 0, dayOfYearData.dayOfYear);
-
-	        this.year(date.getUTCFullYear());
-	        this.month(date.getUTCMonth());
-	        this.date(date.getUTCDate());
-	        return this;
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('Q', 0, 'Qo', 'quarter');
-
-	    // PARSING
-
-	    addRegexToken('Q', match1);
-	    addParseToken('Q', function (input, array) {
-	        array[MONTH] = (toInt(input) - 1) * 3;
-	    });
-
-	    // MOMENTS
-
-	    function getSetQuarter(input) {
-	        return input == null
-	            ? Math.ceil((this.month() + 1) / 3)
-	            : this.month((input - 1) * 3 + (this.month() % 3));
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('D', ['DD', 2], 'Do', 'date');
-
-	    // PARSING
-
-	    addRegexToken('D', match1to2, match1to2NoLeadingZero);
-	    addRegexToken('DD', match1to2, match2);
-	    addRegexToken('Do', function (isStrict, locale) {
-	        // TODO: Remove "ordinalParse" fallback in next major release.
-	        return isStrict
-	            ? locale._dayOfMonthOrdinalParse || locale._ordinalParse
-	            : locale._dayOfMonthOrdinalParseLenient;
-	    });
-
-	    addParseToken(['D', 'DD'], DATE);
-	    addParseToken('Do', function (input, array) {
-	        array[DATE] = toInt(input.match(match1to2)[0]);
-	    });
-
-	    // MOMENTS
-
-	    var getSetDayOfMonth = makeGetSet('Date', true);
-
-	    // FORMATTING
-
-	    addFormatToken('DDD', ['DDDD', 3], 'DDDo', 'dayOfYear');
-
-	    // PARSING
-
-	    addRegexToken('DDD', match1to3);
-	    addRegexToken('DDDD', match3);
-	    addParseToken(['DDD', 'DDDD'], function (input, array, config) {
-	        config._dayOfYear = toInt(input);
-	    });
-
-	    // HELPERS
-
-	    // MOMENTS
-
-	    function getSetDayOfYear(input) {
-	        var dayOfYear =
-	            Math.round(
-	                (this.clone().startOf('day') - this.clone().startOf('year')) / 864e5
-	            ) + 1;
-	        return input == null ? dayOfYear : this.add(input - dayOfYear, 'd');
-	    }
-
-	    // FORMATTING
-
-	    addFormatToken('m', ['mm', 2], 0, 'minute');
-
-	    // PARSING
-
-	    addRegexToken('m', match1to2, match1to2HasZero);
-	    addRegexToken('mm', match1to2, match2);
-	    addParseToken(['m', 'mm'], MINUTE);
-
-	    // MOMENTS
-
-	    var getSetMinute = makeGetSet('Minutes', false);
-
-	    // FORMATTING
-
-	    addFormatToken('s', ['ss', 2], 0, 'second');
-
-	    // PARSING
-
-	    addRegexToken('s', match1to2, match1to2HasZero);
-	    addRegexToken('ss', match1to2, match2);
-	    addParseToken(['s', 'ss'], SECOND);
-
-	    // MOMENTS
-
-	    var getSetSecond = makeGetSet('Seconds', false);
-
-	    // FORMATTING
-
-	    addFormatToken('S', 0, 0, function () {
-	        return ~~(this.millisecond() / 100);
-	    });
-
-	    addFormatToken(0, ['SS', 2], 0, function () {
-	        return ~~(this.millisecond() / 10);
-	    });
-
-	    addFormatToken(0, ['SSS', 3], 0, 'millisecond');
-	    addFormatToken(0, ['SSSS', 4], 0, function () {
-	        return this.millisecond() * 10;
-	    });
-	    addFormatToken(0, ['SSSSS', 5], 0, function () {
-	        return this.millisecond() * 100;
-	    });
-	    addFormatToken(0, ['SSSSSS', 6], 0, function () {
-	        return this.millisecond() * 1000;
-	    });
-	    addFormatToken(0, ['SSSSSSS', 7], 0, function () {
-	        return this.millisecond() * 10000;
-	    });
-	    addFormatToken(0, ['SSSSSSSS', 8], 0, function () {
-	        return this.millisecond() * 100000;
-	    });
-	    addFormatToken(0, ['SSSSSSSSS', 9], 0, function () {
-	        return this.millisecond() * 1000000;
-	    });
-
-	    // PARSING
-
-	    addRegexToken('S', match1to3, match1);
-	    addRegexToken('SS', match1to3, match2);
-	    addRegexToken('SSS', match1to3, match3);
-
-	    var token, getSetMillisecond;
-	    for (token = 'SSSS'; token.length <= 9; token += 'S') {
-	        addRegexToken(token, matchUnsigned);
-	    }
-
-	    function parseMs(input, array) {
-	        array[MILLISECOND] = toInt(('0.' + input) * 1000);
-	    }
-
-	    for (token = 'S'; token.length <= 9; token += 'S') {
-	        addParseToken(token, parseMs);
-	    }
-
-	    getSetMillisecond = makeGetSet('Milliseconds', false);
-
-	    // FORMATTING
-
-	    addFormatToken('z', 0, 0, 'zoneAbbr');
-	    addFormatToken('zz', 0, 0, 'zoneName');
-
-	    // MOMENTS
-
-	    function getZoneAbbr() {
-	        return this._isUTC ? 'UTC' : '';
-	    }
-
-	    function getZoneName() {
-	        return this._isUTC ? 'Coordinated Universal Time' : '';
-	    }
-
-	    var proto = Moment.prototype;
-
-	    proto.add = add;
-	    proto.calendar = calendar$1;
-	    proto.clone = clone;
-	    proto.diff = diff;
-	    proto.endOf = endOf;
-	    proto.format = format;
-	    proto.from = from;
-	    proto.fromNow = fromNow;
-	    proto.to = to;
-	    proto.toNow = toNow;
-	    proto.get = stringGet;
-	    proto.invalidAt = invalidAt;
-	    proto.isAfter = isAfter;
-	    proto.isBefore = isBefore;
-	    proto.isBetween = isBetween;
-	    proto.isSame = isSame;
-	    proto.isSameOrAfter = isSameOrAfter;
-	    proto.isSameOrBefore = isSameOrBefore;
-	    proto.isValid = isValid$2;
-	    proto.lang = lang;
-	    proto.locale = locale;
-	    proto.localeData = localeData;
-	    proto.max = prototypeMax;
-	    proto.min = prototypeMin;
-	    proto.parsingFlags = parsingFlags;
-	    proto.set = stringSet;
-	    proto.startOf = startOf;
-	    proto.subtract = subtract;
-	    proto.toArray = toArray;
-	    proto.toObject = toObject;
-	    proto.toDate = toDate;
-	    proto.toISOString = toISOString;
-	    proto.inspect = inspect;
-	    if (typeof Symbol !== 'undefined' && Symbol.for != null) {
-	        proto[Symbol.for('nodejs.util.inspect.custom')] = function () {
-	            return 'Moment<' + this.format() + '>';
-	        };
-	    }
-	    proto.toJSON = toJSON;
-	    proto.toString = toString;
-	    proto.unix = unix;
-	    proto.valueOf = valueOf;
-	    proto.creationData = creationData;
-	    proto.eraName = getEraName;
-	    proto.eraNarrow = getEraNarrow;
-	    proto.eraAbbr = getEraAbbr;
-	    proto.eraYear = getEraYear;
-	    proto.year = getSetYear;
-	    proto.isLeapYear = getIsLeapYear;
-	    proto.weekYear = getSetWeekYear;
-	    proto.isoWeekYear = getSetISOWeekYear;
-	    proto.quarter = proto.quarters = getSetQuarter;
-	    proto.month = getSetMonth;
-	    proto.daysInMonth = getDaysInMonth;
-	    proto.week = proto.weeks = getSetWeek;
-	    proto.isoWeek = proto.isoWeeks = getSetISOWeek;
-	    proto.weeksInYear = getWeeksInYear;
-	    proto.weeksInWeekYear = getWeeksInWeekYear;
-	    proto.isoWeeksInYear = getISOWeeksInYear;
-	    proto.isoWeeksInISOWeekYear = getISOWeeksInISOWeekYear;
-	    proto.date = getSetDayOfMonth;
-	    proto.day = proto.days = getSetDayOfWeek;
-	    proto.weekday = getSetLocaleDayOfWeek;
-	    proto.isoWeekday = getSetISODayOfWeek;
-	    proto.dayOfYear = getSetDayOfYear;
-	    proto.hour = proto.hours = getSetHour;
-	    proto.minute = proto.minutes = getSetMinute;
-	    proto.second = proto.seconds = getSetSecond;
-	    proto.millisecond = proto.milliseconds = getSetMillisecond;
-	    proto.utcOffset = getSetOffset;
-	    proto.utc = setOffsetToUTC;
-	    proto.local = setOffsetToLocal;
-	    proto.parseZone = setOffsetToParsedOffset;
-	    proto.hasAlignedHourOffset = hasAlignedHourOffset;
-	    proto.isDST = isDaylightSavingTime;
-	    proto.isLocal = isLocal;
-	    proto.isUtcOffset = isUtcOffset;
-	    proto.isUtc = isUtc;
-	    proto.isUTC = isUtc;
-	    proto.zoneAbbr = getZoneAbbr;
-	    proto.zoneName = getZoneName;
-	    proto.dates = deprecate(
-	        'dates accessor is deprecated. Use date instead.',
-	        getSetDayOfMonth
-	    );
-	    proto.months = deprecate(
-	        'months accessor is deprecated. Use month instead',
-	        getSetMonth
-	    );
-	    proto.years = deprecate(
-	        'years accessor is deprecated. Use year instead',
-	        getSetYear
-	    );
-	    proto.zone = deprecate(
-	        'moment().zone is deprecated, use moment().utcOffset instead. http://momentjs.com/guides/#/warnings/zone/',
-	        getSetZone
-	    );
-	    proto.isDSTShifted = deprecate(
-	        'isDSTShifted is deprecated. See http://momentjs.com/guides/#/warnings/dst-shifted/ for more information',
-	        isDaylightSavingTimeShifted
-	    );
-
-	    function createUnix(input) {
-	        return createLocal(input * 1000);
-	    }
-
-	    function createInZone() {
-	        return createLocal.apply(null, arguments).parseZone();
-	    }
-
-	    function preParsePostFormat(string) {
-	        return string;
-	    }
-
-	    var proto$1 = Locale.prototype;
-
-	    proto$1.calendar = calendar;
-	    proto$1.longDateFormat = longDateFormat;
-	    proto$1.invalidDate = invalidDate;
-	    proto$1.ordinal = ordinal;
-	    proto$1.preparse = preParsePostFormat;
-	    proto$1.postformat = preParsePostFormat;
-	    proto$1.relativeTime = relativeTime;
-	    proto$1.pastFuture = pastFuture;
-	    proto$1.set = set;
-	    proto$1.eras = localeEras;
-	    proto$1.erasParse = localeErasParse;
-	    proto$1.erasConvertYear = localeErasConvertYear;
-	    proto$1.erasAbbrRegex = erasAbbrRegex;
-	    proto$1.erasNameRegex = erasNameRegex;
-	    proto$1.erasNarrowRegex = erasNarrowRegex;
-
-	    proto$1.months = localeMonths;
-	    proto$1.monthsShort = localeMonthsShort;
-	    proto$1.monthsParse = localeMonthsParse;
-	    proto$1.monthsRegex = monthsRegex;
-	    proto$1.monthsShortRegex = monthsShortRegex;
-	    proto$1.week = localeWeek;
-	    proto$1.firstDayOfYear = localeFirstDayOfYear;
-	    proto$1.firstDayOfWeek = localeFirstDayOfWeek;
-
-	    proto$1.weekdays = localeWeekdays;
-	    proto$1.weekdaysMin = localeWeekdaysMin;
-	    proto$1.weekdaysShort = localeWeekdaysShort;
-	    proto$1.weekdaysParse = localeWeekdaysParse;
-
-	    proto$1.weekdaysRegex = weekdaysRegex;
-	    proto$1.weekdaysShortRegex = weekdaysShortRegex;
-	    proto$1.weekdaysMinRegex = weekdaysMinRegex;
-
-	    proto$1.isPM = localeIsPM;
-	    proto$1.meridiem = localeMeridiem;
-
-	    function get$1(format, index, field, setter) {
-	        var locale = getLocale(),
-	            utc = createUTC().set(setter, index);
-	        return locale[field](utc, format);
-	    }
-
-	    function listMonthsImpl(format, index, field) {
-	        if (isNumber(format)) {
-	            index = format;
-	            format = undefined;
-	        }
-
-	        format = format || '';
-
-	        if (index != null) {
-	            return get$1(format, index, field, 'month');
-	        }
-
-	        var i,
-	            out = [];
-	        for (i = 0; i < 12; i++) {
-	            out[i] = get$1(format, i, field, 'month');
-	        }
-	        return out;
-	    }
-
-	    // ()
-	    // (5)
-	    // (fmt, 5)
-	    // (fmt)
-	    // (true)
-	    // (true, 5)
-	    // (true, fmt, 5)
-	    // (true, fmt)
-	    function listWeekdaysImpl(localeSorted, format, index, field) {
-	        if (typeof localeSorted === 'boolean') {
-	            if (isNumber(format)) {
-	                index = format;
-	                format = undefined;
-	            }
-
-	            format = format || '';
-	        } else {
-	            format = localeSorted;
-	            index = format;
-	            localeSorted = false;
-
-	            if (isNumber(format)) {
-	                index = format;
-	                format = undefined;
-	            }
-
-	            format = format || '';
-	        }
-
-	        var locale = getLocale(),
-	            shift = localeSorted ? locale._week.dow : 0,
-	            i,
-	            out = [];
-
-	        if (index != null) {
-	            return get$1(format, (index + shift) % 7, field, 'day');
-	        }
-
-	        for (i = 0; i < 7; i++) {
-	            out[i] = get$1(format, (i + shift) % 7, field, 'day');
-	        }
-	        return out;
-	    }
-
-	    function listMonths(format, index) {
-	        return listMonthsImpl(format, index, 'months');
-	    }
-
-	    function listMonthsShort(format, index) {
-	        return listMonthsImpl(format, index, 'monthsShort');
-	    }
-
-	    function listWeekdays(localeSorted, format, index) {
-	        return listWeekdaysImpl(localeSorted, format, index, 'weekdays');
-	    }
-
-	    function listWeekdaysShort(localeSorted, format, index) {
-	        return listWeekdaysImpl(localeSorted, format, index, 'weekdaysShort');
-	    }
-
-	    function listWeekdaysMin(localeSorted, format, index) {
-	        return listWeekdaysImpl(localeSorted, format, index, 'weekdaysMin');
-	    }
-
-	    getSetGlobalLocale('en', {
-	        eras: [
-	            {
-	                since: '0001-01-01',
-	                until: +Infinity,
-	                offset: 1,
-	                name: 'Anno Domini',
-	                narrow: 'AD',
-	                abbr: 'AD',
-	            },
-	            {
-	                since: '0000-12-31',
-	                until: -Infinity,
-	                offset: 1,
-	                name: 'Before Christ',
-	                narrow: 'BC',
-	                abbr: 'BC',
-	            },
-	        ],
-	        dayOfMonthOrdinalParse: /\d{1,2}(th|st|nd|rd)/,
-	        ordinal: function (number) {
-	            var b = number % 10,
-	                output =
-	                    toInt((number % 100) / 10) === 1
-	                        ? 'th'
-	                        : b === 1
-	                          ? 'st'
-	                          : b === 2
-	                            ? 'nd'
-	                            : b === 3
-	                              ? 'rd'
-	                              : 'th';
-	            return number + output;
-	        },
-	    });
-
-	    // Side effect imports
-
-	    hooks.lang = deprecate(
-	        'moment.lang is deprecated. Use moment.locale instead.',
-	        getSetGlobalLocale
-	    );
-	    hooks.langData = deprecate(
-	        'moment.langData is deprecated. Use moment.localeData instead.',
-	        getLocale
-	    );
-
-	    var mathAbs = Math.abs;
-
-	    function abs() {
-	        var data = this._data;
-
-	        this._milliseconds = mathAbs(this._milliseconds);
-	        this._days = mathAbs(this._days);
-	        this._months = mathAbs(this._months);
-
-	        data.milliseconds = mathAbs(data.milliseconds);
-	        data.seconds = mathAbs(data.seconds);
-	        data.minutes = mathAbs(data.minutes);
-	        data.hours = mathAbs(data.hours);
-	        data.months = mathAbs(data.months);
-	        data.years = mathAbs(data.years);
-
-	        return this;
-	    }
-
-	    function addSubtract$1(duration, input, value, direction) {
-	        var other = createDuration(input, value);
-
-	        duration._milliseconds += direction * other._milliseconds;
-	        duration._days += direction * other._days;
-	        duration._months += direction * other._months;
-
-	        return duration._bubble();
-	    }
-
-	    // supports only 2.0-style add(1, 's') or add(duration)
-	    function add$1(input, value) {
-	        return addSubtract$1(this, input, value, 1);
-	    }
-
-	    // supports only 2.0-style subtract(1, 's') or subtract(duration)
-	    function subtract$1(input, value) {
-	        return addSubtract$1(this, input, value, -1);
-	    }
-
-	    function absCeil(number) {
-	        if (number < 0) {
-	            return Math.floor(number);
-	        } else {
-	            return Math.ceil(number);
-	        }
-	    }
-
-	    function bubble() {
-	        var milliseconds = this._milliseconds,
-	            days = this._days,
-	            months = this._months,
-	            data = this._data,
-	            seconds,
-	            minutes,
-	            hours,
-	            years,
-	            monthsFromDays;
-
-	        // if we have a mix of positive and negative values, bubble down first
-	        // check: https://github.com/moment/moment/issues/2166
-	        if (
-	            !(
-	                (milliseconds >= 0 && days >= 0 && months >= 0) ||
-	                (milliseconds <= 0 && days <= 0 && months <= 0)
-	            )
-	        ) {
-	            milliseconds += absCeil(monthsToDays(months) + days) * 864e5;
-	            days = 0;
-	            months = 0;
-	        }
-
-	        // The following code bubbles up values, see the tests for
-	        // examples of what that means.
-	        data.milliseconds = milliseconds % 1000;
-
-	        seconds = absFloor(milliseconds / 1000);
-	        data.seconds = seconds % 60;
-
-	        minutes = absFloor(seconds / 60);
-	        data.minutes = minutes % 60;
-
-	        hours = absFloor(minutes / 60);
-	        data.hours = hours % 24;
-
-	        days += absFloor(hours / 24);
-
-	        // convert days to months
-	        monthsFromDays = absFloor(daysToMonths(days));
-	        months += monthsFromDays;
-	        days -= absCeil(monthsToDays(monthsFromDays));
-
-	        // 12 months -> 1 year
-	        years = absFloor(months / 12);
-	        months %= 12;
-
-	        data.days = days;
-	        data.months = months;
-	        data.years = years;
-
-	        return this;
-	    }
-
-	    function daysToMonths(days) {
-	        // 400 years have 146097 days (taking into account leap year rules)
-	        // 400 years have 12 months === 4800
-	        return (days * 4800) / 146097;
-	    }
-
-	    function monthsToDays(months) {
-	        // the reverse of daysToMonths
-	        return (months * 146097) / 4800;
-	    }
-
-	    function as(units) {
-	        if (!this.isValid()) {
-	            return NaN;
-	        }
-	        var days,
-	            months,
-	            milliseconds = this._milliseconds;
-
-	        units = normalizeUnits(units);
-
-	        if (units === 'month' || units === 'quarter' || units === 'year') {
-	            days = this._days + milliseconds / 864e5;
-	            months = this._months + daysToMonths(days);
-	            switch (units) {
-	                case 'month':
-	                    return months;
-	                case 'quarter':
-	                    return months / 3;
-	                case 'year':
-	                    return months / 12;
-	            }
-	        } else {
-	            // handle milliseconds separately because of floating point math errors (issue #1867)
-	            days = this._days + Math.round(monthsToDays(this._months));
-	            switch (units) {
-	                case 'week':
-	                    return days / 7 + milliseconds / 6048e5;
-	                case 'day':
-	                    return days + milliseconds / 864e5;
-	                case 'hour':
-	                    return days * 24 + milliseconds / 36e5;
-	                case 'minute':
-	                    return days * 1440 + milliseconds / 6e4;
-	                case 'second':
-	                    return days * 86400 + milliseconds / 1000;
-	                // Math.floor prevents floating point math errors here
-	                case 'millisecond':
-	                    return Math.floor(days * 864e5) + milliseconds;
-	                default:
-	                    throw new Error('Unknown unit ' + units);
-	            }
-	        }
-	    }
-
-	    function makeAs(alias) {
-	        return function () {
-	            return this.as(alias);
-	        };
-	    }
-
-	    var asMilliseconds = makeAs('ms'),
-	        asSeconds = makeAs('s'),
-	        asMinutes = makeAs('m'),
-	        asHours = makeAs('h'),
-	        asDays = makeAs('d'),
-	        asWeeks = makeAs('w'),
-	        asMonths = makeAs('M'),
-	        asQuarters = makeAs('Q'),
-	        asYears = makeAs('y'),
-	        valueOf$1 = asMilliseconds;
-
-	    function clone$1() {
-	        return createDuration(this);
-	    }
-
-	    function get$2(units) {
-	        units = normalizeUnits(units);
-	        return this.isValid() ? this[units + 's']() : NaN;
-	    }
-
-	    function makeGetter(name) {
-	        return function () {
-	            return this.isValid() ? this._data[name] : NaN;
-	        };
-	    }
-
-	    var milliseconds = makeGetter('milliseconds'),
-	        seconds = makeGetter('seconds'),
-	        minutes = makeGetter('minutes'),
-	        hours = makeGetter('hours'),
-	        days = makeGetter('days'),
-	        months = makeGetter('months'),
-	        years = makeGetter('years');
-
-	    function weeks() {
-	        return absFloor(this.days() / 7);
-	    }
-
-	    var round = Math.round,
-	        thresholds = {
-	            ss: 44, // a few seconds to seconds
-	            s: 45, // seconds to minute
-	            m: 45, // minutes to hour
-	            h: 22, // hours to day
-	            d: 26, // days to month/week
-	            w: null, // weeks to month
-	            M: 11, // months to year
-	        };
-
-	    // helper function for moment.fn.from, moment.fn.fromNow, and moment.duration.fn.humanize
-	    function substituteTimeAgo(string, number, withoutSuffix, isFuture, locale) {
-	        return locale.relativeTime(number || 1, !!withoutSuffix, string, isFuture);
-	    }
-
-	    function relativeTime$1(posNegDuration, withoutSuffix, thresholds, locale) {
-	        var duration = createDuration(posNegDuration).abs(),
-	            seconds = round(duration.as('s')),
-	            minutes = round(duration.as('m')),
-	            hours = round(duration.as('h')),
-	            days = round(duration.as('d')),
-	            months = round(duration.as('M')),
-	            weeks = round(duration.as('w')),
-	            years = round(duration.as('y')),
-	            a =
-	                (seconds <= thresholds.ss && ['s', seconds]) ||
-	                (seconds < thresholds.s && ['ss', seconds]) ||
-	                (minutes <= 1 && ['m']) ||
-	                (minutes < thresholds.m && ['mm', minutes]) ||
-	                (hours <= 1 && ['h']) ||
-	                (hours < thresholds.h && ['hh', hours]) ||
-	                (days <= 1 && ['d']) ||
-	                (days < thresholds.d && ['dd', days]);
-
-	        if (thresholds.w != null) {
-	            a =
-	                a ||
-	                (weeks <= 1 && ['w']) ||
-	                (weeks < thresholds.w && ['ww', weeks]);
-	        }
-	        a = a ||
-	            (months <= 1 && ['M']) ||
-	            (months < thresholds.M && ['MM', months]) ||
-	            (years <= 1 && ['y']) || ['yy', years];
-
-	        a[2] = withoutSuffix;
-	        a[3] = +posNegDuration > 0;
-	        a[4] = locale;
-	        return substituteTimeAgo.apply(null, a);
-	    }
-
-	    // This function allows you to set the rounding function for relative time strings
-	    function getSetRelativeTimeRounding(roundingFunction) {
-	        if (roundingFunction === undefined) {
-	            return round;
-	        }
-	        if (typeof roundingFunction === 'function') {
-	            round = roundingFunction;
-	            return true;
-	        }
-	        return false;
-	    }
-
-	    // This function allows you to set a threshold for relative time strings
-	    function getSetRelativeTimeThreshold(threshold, limit) {
-	        if (thresholds[threshold] === undefined) {
-	            return false;
-	        }
-	        if (limit === undefined) {
-	            return thresholds[threshold];
-	        }
-	        thresholds[threshold] = limit;
-	        if (threshold === 's') {
-	            thresholds.ss = limit - 1;
-	        }
-	        return true;
-	    }
-
-	    function humanize(argWithSuffix, argThresholds) {
-	        if (!this.isValid()) {
-	            return this.localeData().invalidDate();
-	        }
-
-	        var withSuffix = false,
-	            th = thresholds,
-	            locale,
-	            output;
-
-	        if (typeof argWithSuffix === 'object') {
-	            argThresholds = argWithSuffix;
-	            argWithSuffix = false;
-	        }
-	        if (typeof argWithSuffix === 'boolean') {
-	            withSuffix = argWithSuffix;
-	        }
-	        if (typeof argThresholds === 'object') {
-	            th = Object.assign({}, thresholds, argThresholds);
-	            if (argThresholds.s != null && argThresholds.ss == null) {
-	                th.ss = argThresholds.s - 1;
-	            }
-	        }
-
-	        locale = this.localeData();
-	        output = relativeTime$1(this, !withSuffix, th, locale);
-
-	        if (withSuffix) {
-	            output = locale.pastFuture(+this, output);
-	        }
-
-	        return locale.postformat(output);
-	    }
-
-	    var abs$1 = Math.abs;
-
-	    function sign(x) {
-	        return (x > 0) - (x < 0) || +x;
-	    }
-
-	    function toISOString$1() {
-	        // for ISO strings we do not use the normal bubbling rules:
-	        //  * milliseconds bubble up until they become hours
-	        //  * days do not bubble at all
-	        //  * months bubble up until they become years
-	        // This is because there is no context-free conversion between hours and days
-	        // (think of clock changes)
-	        // and also not between days and months (28-31 days per month)
-	        if (!this.isValid()) {
-	            return this.localeData().invalidDate();
-	        }
-
-	        var seconds = abs$1(this._milliseconds) / 1000,
-	            days = abs$1(this._days),
-	            months = abs$1(this._months),
-	            minutes,
-	            hours,
-	            years,
-	            s,
-	            total = this.asSeconds(),
-	            totalSign,
-	            ymSign,
-	            daysSign,
-	            hmsSign;
-
-	        if (!total) {
-	            // this is the same as C#'s (Noda) and python (isodate)...
-	            // but not other JS (goog.date)
-	            return 'P0D';
-	        }
-
-	        // 3600 seconds -> 60 minutes -> 1 hour
-	        minutes = absFloor(seconds / 60);
-	        hours = absFloor(minutes / 60);
-	        seconds %= 60;
-	        minutes %= 60;
-
-	        // 12 months -> 1 year
-	        years = absFloor(months / 12);
-	        months %= 12;
-
-	        // inspired by https://github.com/dordille/moment-isoduration/blob/master/moment.isoduration.js
-	        s = seconds ? seconds.toFixed(3).replace(/\.?0+$/, '') : '';
-
-	        totalSign = total < 0 ? '-' : '';
-	        ymSign = sign(this._months) !== sign(total) ? '-' : '';
-	        daysSign = sign(this._days) !== sign(total) ? '-' : '';
-	        hmsSign = sign(this._milliseconds) !== sign(total) ? '-' : '';
-
-	        return (
-	            totalSign +
-	            'P' +
-	            (years ? ymSign + years + 'Y' : '') +
-	            (months ? ymSign + months + 'M' : '') +
-	            (days ? daysSign + days + 'D' : '') +
-	            (hours || minutes || seconds ? 'T' : '') +
-	            (hours ? hmsSign + hours + 'H' : '') +
-	            (minutes ? hmsSign + minutes + 'M' : '') +
-	            (seconds ? hmsSign + s + 'S' : '')
-	        );
-	    }
-
-	    var proto$2 = Duration.prototype;
-
-	    proto$2.isValid = isValid$1;
-	    proto$2.abs = abs;
-	    proto$2.add = add$1;
-	    proto$2.subtract = subtract$1;
-	    proto$2.as = as;
-	    proto$2.asMilliseconds = asMilliseconds;
-	    proto$2.asSeconds = asSeconds;
-	    proto$2.asMinutes = asMinutes;
-	    proto$2.asHours = asHours;
-	    proto$2.asDays = asDays;
-	    proto$2.asWeeks = asWeeks;
-	    proto$2.asMonths = asMonths;
-	    proto$2.asQuarters = asQuarters;
-	    proto$2.asYears = asYears;
-	    proto$2.valueOf = valueOf$1;
-	    proto$2._bubble = bubble;
-	    proto$2.clone = clone$1;
-	    proto$2.get = get$2;
-	    proto$2.milliseconds = milliseconds;
-	    proto$2.seconds = seconds;
-	    proto$2.minutes = minutes;
-	    proto$2.hours = hours;
-	    proto$2.days = days;
-	    proto$2.weeks = weeks;
-	    proto$2.months = months;
-	    proto$2.years = years;
-	    proto$2.humanize = humanize;
-	    proto$2.toISOString = toISOString$1;
-	    proto$2.toString = toISOString$1;
-	    proto$2.toJSON = toISOString$1;
-	    proto$2.locale = locale;
-	    proto$2.localeData = localeData;
-
-	    proto$2.toIsoString = deprecate(
-	        'toIsoString() is deprecated. Please use toISOString() instead (notice the capitals)',
-	        toISOString$1
-	    );
-	    proto$2.lang = lang;
-
-	    // FORMATTING
-
-	    addFormatToken('X', 0, 0, 'unix');
-	    addFormatToken('x', 0, 0, 'valueOf');
-
-	    // PARSING
-
-	    addRegexToken('x', matchSigned);
-	    addRegexToken('X', matchTimestamp);
-	    addParseToken('X', function (input, array, config) {
-	        config._d = new Date(parseFloat(input) * 1000);
-	    });
-	    addParseToken('x', function (input, array, config) {
-	        config._d = new Date(toInt(input));
-	    });
-
-	    //! moment.js
-
-	    hooks.version = '2.30.1';
-
-	    setHookCallback(createLocal);
-
-	    hooks.fn = proto;
-	    hooks.min = min;
-	    hooks.max = max;
-	    hooks.now = now;
-	    hooks.utc = createUTC;
-	    hooks.unix = createUnix;
-	    hooks.months = listMonths;
-	    hooks.isDate = isDate;
-	    hooks.locale = getSetGlobalLocale;
-	    hooks.invalid = createInvalid;
-	    hooks.duration = createDuration;
-	    hooks.isMoment = isMoment;
-	    hooks.weekdays = listWeekdays;
-	    hooks.parseZone = createInZone;
-	    hooks.localeData = getLocale;
-	    hooks.isDuration = isDuration;
-	    hooks.monthsShort = listMonthsShort;
-	    hooks.weekdaysMin = listWeekdaysMin;
-	    hooks.defineLocale = defineLocale;
-	    hooks.updateLocale = updateLocale;
-	    hooks.locales = listLocales;
-	    hooks.weekdaysShort = listWeekdaysShort;
-	    hooks.normalizeUnits = normalizeUnits;
-	    hooks.relativeTimeRounding = getSetRelativeTimeRounding;
-	    hooks.relativeTimeThreshold = getSetRelativeTimeThreshold;
-	    hooks.calendarFormat = getCalendarFormat;
-	    hooks.prototype = proto;
-
-	    // currently HTML5 input type only supports 24-hour formats
-	    hooks.HTML5_FMT = {
-	        DATETIME_LOCAL: 'YYYY-MM-DDTHH:mm', // <input type="datetime-local" />
-	        DATETIME_LOCAL_SECONDS: 'YYYY-MM-DDTHH:mm:ss', // <input type="datetime-local" step="1" />
-	        DATETIME_LOCAL_MS: 'YYYY-MM-DDTHH:mm:ss.SSS', // <input type="datetime-local" step="0.001" />
-	        DATE: 'YYYY-MM-DD', // <input type="date" />
-	        TIME: 'HH:mm', // <input type="time" />
-	        TIME_SECONDS: 'HH:mm:ss', // <input type="time" step="1" />
-	        TIME_MS: 'HH:mm:ss.SSS', // <input type="time" step="0.001" />
-	        WEEK: 'GGGG-[W]WW', // <input type="week" />
-	        MONTH: 'YYYY-MM', // <input type="month" />
-	    };
-
-	    return hooks;
-
-	}))); 
-} (moment$1, moment$1.exports));
-
-var momentExports = moment$1.exports;
-var moment = /*@__PURE__*/getDefaultExportFromCjs(momentExports);
-
-function imageTagProcessor(app, noteFile, settings, defaultdir) {
+const path$1 = nodePath$1;
+function imageTagProcessor(app, noteFile, settings, defaultdir, source = "") {
+    //////////??????????????????????????????
     const unique = Math.random().toString(16).slice(2);
-    function processImageTag(match, anchor, link, caption, imgsize) {
+    const lock = new AsyncLock();
+    function processImageTag(replPattern) {
         return __awaiter(this, void 0, void 0, function* () {
-            logError("processImageTag: " + match);
+            let { replp, anchor, link, outerLink, protocol, caption, AttSize, keypart, q1, q2 } = replPattern;
+            logError("processImageTag: " + replp);
+            logError(replPattern);
             if (!isUrl(link)) {
-                return match;
+                return replp;
+            }
+            // check url excludes
+            if (settings.UrlExcludeRegexps) {
+                const lines = settings.UrlExcludeRegexps.split(/[\n\r]+/)
+                    .map((l) => l.trim())
+                    .filter((l) => l);
+                for (const r of lines) {
+                    try {
+                        if (new RegExp(r, "i").test(link)) {
+                            logError("URL excluded by regexp: " + r + " -> " + link);
+                            return replp;
+                        }
+                    }
+                    catch (e) {
+                        logError("Bad exclude regexp: " + r + " " + String(e));
+                    }
+                }
             }
             try {
-                var lock = new AsyncLock();
-                let fpath;
+                let fpath = link.replace(protocol, "");
                 let fileData;
-                const opsys = process.platform;
-                const mediaDir = yield getMDir(app.app, noteFile, settings, defaultdir, unique);
-                yield app.ensureFolderExists(mediaDir);
-                const protocol = link.slice(0, 5);
                 if (protocol == "data:") {
-                    logError("ReadBase64: \r\n" + fpath, false);
-                    fileData = yield base64ToBuff(link);
+                    logError("ReadBase64: \r\n" + link, false);
+                    fileData = base64ToBuff(link);
                 }
                 else if (protocol == "file:") {
                     logError("Readlocal: \r\n" + fpath, false);
-                    if (SUPPORTED_OS.win.includes(opsys)) {
-                        fpath = link.replace("file:///", "");
-                    }
-                    else if (SUPPORTED_OS.unix.includes(opsys)) {
-                        fpath = link.replace("file://", "");
-                    }
-                    else {
-                        fpath = link.replace("file://", "");
-                    }
                     fileData = yield readFromDisk(fpath);
                     if (fileData === null) {
                         fileData = yield readFromDisk(decodeURI(fpath));
                     }
                 }
                 else {
-                    //Try to download several times
+                    //Try to download several times, rotating the referer: origin first, then frontmatter 'source'
+                    const origin = link.match(URL_PATTERN)
+                        ? link.match(URL_PATTERN)[0]
+                        : "";
+                    const referers = [];
+                    for (const candidate of [origin, source]) {
+                        const value = String(candidate !== null && candidate !== void 0 ? candidate : "").trim();
+                        if (value.length != 0 && !referers.includes(value)) {
+                            referers.push(value);
+                        }
+                    }
                     let trycount = 0;
                     while (trycount < settings.tryCount) {
-                        fileData = yield downloadImage(link);
-                        logError("\r\n\nDownloading (try): " + trycount + "\r\n\n");
+                        const referer = referers.length != 0 ? referers[trycount % referers.length] : "";
+                        fileData = yield downloadImage(link, referer);
+                        logError("\r\n\nDownloading (try): " +
+                            trycount +
+                            " referer: " +
+                            referer +
+                            "\r\n\n");
                         if (fileData !== null) {
                             break;
                         }
@@ -20393,7 +20211,7 @@ function imageTagProcessor(app, noteFile, settings, defaultdir) {
                     }
                 }
                 if (fileData === null) {
-                    logError("Cannot get an attachment content!", false);
+                    logError("Cannot copy/download an attachment! Try to add referer in frontmatter 'source' field.", false);
                     return null;
                 }
                 if (Math.round(fileData.byteLength / 1024) < settings.filesizeLimit) {
@@ -20401,58 +20219,60 @@ function imageTagProcessor(app, noteFile, settings, defaultdir) {
                     return null;
                 }
                 try {
-                    const { fileName, needWrite } = yield lock.acquire(match, function () {
+                    const mediaDir = yield getMDir(app.app, noteFile, settings, defaultdir, unique);
+                    const { fileName } = yield lock.acquire(link, function () {
                         return __awaiter(this, void 0, void 0, function* () {
-                            const parsedUrl = new url.URL(link);
+                            const parsedUrl = new URL(link);
                             let fileExt = yield getFileExt(fileData, parsedUrl.pathname);
                             if (fileExt == "png" && settings.PngToJpeg) {
-                                let compType = "image/jpeg";
-                                if (settings.ImgCompressionType == "image/webp") {
-                                    compType = "image/webp";
-                                }
-                                const blob = new Blob([new Uint8Array(fileData)]);
-                                fileData = yield blobToJpegArrayBuffer(blob, settings.JpegQuality * 0.01, compType);
+                                fileData = yield blobToJpegArrayBuffer(fileData, settings.JpegQuality * 0.01, settings.ImgCompressionType);
                                 logError("arbuf: ");
                                 logError(fileData);
+                                // If conversion failed, keep original data and log warning
+                                if (fileData == null) {
+                                    logError("Image compression failed, using original file data", false);
+                                    // fileData remains the original ArrayBuffer, conversion was skipped
+                                }
                             }
-                            const { fileName, needWrite } = yield chooseFileName(app.app.vault.adapter, mediaDir, link, fileData, settings);
+                            const { fileName, needWrite } = yield chooseFileName(app.app.vault.adapter, mediaDir, link, fileData, settings, {
+                                notename: noteFile.basename,
+                                date: obsidian.moment().format(settings.DateFormat),
+                            });
+                            if (needWrite && fileName) {
+                                yield app.ensureFolderExists(mediaDir);
+                                try {
+                                    yield app.app.vault.createBinary(fileName, fileData);
+                                }
+                                catch (e) {
+                                    logError(e);
+                                    throw e;
+                                }
+                            }
                             return { fileName, needWrite };
                         });
                     });
-                    if (needWrite && fileName) {
-                        yield app.app.vault.createBinary(fileName, fileData);
-                    }
                     if (fileName) {
-                        let shortName = "";
-                        const rdir = yield getRDir(noteFile, settings, fileName, link);
-                        let pathWiki = rdir[0];
-                        let pathMd = rdir[1];
-                        if (settings.addNameOfFile && protocol == "file:") {
-                            if (!app.app.vault.getConfig("useMarkdownLinks")) {
-                                shortName = "\r\n[[" +
-                                    fileName +
-                                    "\|" +
-                                    rdir[2]["lnkurid"] + "]]\r\n";
-                            }
-                            else {
-                                shortName = "\r\n[" +
-                                    rdir[2]["lnkurid"] +
-                                    "](" +
-                                    rdir[2]["pathuri"] +
-                                    ")\r\n";
-                            }
-                        }
-                        if (!app.app.vault.getConfig("useMarkdownLinks")) {
-                            // image caption
-                            (!settings.useCaptions || !caption.length) ? caption = "" : caption = "\|" + caption;
-                            // image size has higher priority
-                            (!settings.useCaptions || !imgsize.length) ? caption = "" : caption = "\|" + imgsize;
-                            return [match, `![[${pathWiki}${caption}]]`, `${shortName}`];
-                        }
-                        else {
-                            (!settings.useCaptions || !caption.length) ? caption = "" : caption = " " + caption;
-                            return [match, `![${anchor}](${pathMd}${caption})`, `${shortName}`];
-                        }
+                        let { pathWiki, pathMd, pathMdAngle } = yield getRDir(noteFile, settings, fileName, link);
+                        const useMd = settings.useMarkdownLinkFormat ||
+                            safeGetConfig(app.app.vault, "useMarkdownLinks", false);
+                        const { imageTag, bareImageTag } = buildImageTag({
+                            pathWiki,
+                            pathMd,
+                            pathMdAngle,
+                            anchor,
+                            caption,
+                            attSize: AttSize,
+                            keypart,
+                            q1,
+                            q2,
+                            useMd,
+                            useCaptions: settings.useCaptions,
+                            plainFmPaths: settings.plainFmPaths,
+                            useMarkdownLinkFormat: settings.useMarkdownLinkFormat,
+                            sourceUrl: outerLink !== null && outerLink !== void 0 ? outerLink : link,
+                            saveSourceUrl: settings.saveSourceUrl,
+                        });
+                        return [replp, imageTag, bareImageTag];
                     }
                     else {
                         return null;
@@ -20460,6 +20280,7 @@ function imageTagProcessor(app, noteFile, settings, defaultdir) {
                 }
                 catch (error) {
                     if (error.message === "File already exists.") {
+                        // file was created by a concurrent operation — not an error
                     }
                     else {
                         throw error;
@@ -20468,7 +20289,7 @@ function imageTagProcessor(app, noteFile, settings, defaultdir) {
                 return null;
             }
             catch (error) {
-                logError("Image processing failed: " + error, false);
+                logError("Image processing failed: " + String(error), false);
                 return null;
             }
         });
@@ -20479,110 +20300,174 @@ function getRDir(noteFile, settings, fileName, link = undefined) {
     return __awaiter(this, void 0, void 0, function* () {
         let pathWiki = "";
         let pathMd = "";
+        let pathMdAngle = "";
         const notePath = normalizePath(noteFile.parent.path);
-        const parsedPath = path__default["default"].parse(normalizePath(fileName));
+        const parsedPath = path$1.parse(normalizePath(fileName));
         const parsedPathE = {
-            parentd: path__default["default"].basename(parsedPath["dir"]),
-            basen: (parsedPath["name"] + parsedPath["ext"]),
-            lnkurid: path__default["default"].basename(decodeURI(link)),
-            pathuri: encodeURI(normalizePath(fileName))
+            parentd: path$1.basename(parsedPath["dir"]),
+            basen: parsedPath["name"] + parsedPath["ext"],
+            lnkurid: path$1.basename(decodeURI(link)),
+            pathuri: encodeURI(normalizePath(fileName)),
         };
         switch (settings.pathInTags) {
             case "baseFileName":
-                pathWiki = pathMd = parsedPathE["basen"];
+                pathWiki = pathMd = pathMdAngle = parsedPathE["basen"];
                 break;
             case "onlyRelative":
-                pathWiki = pathJoin([path__default["default"].relative(path__default["default"].sep + notePath, path__default["default"].sep + parsedPath["dir"]), parsedPathE["basen"]]);
+                pathWiki = pathJoin([
+                    path$1.relative(path$1.sep + notePath, path$1.sep + parsedPath["dir"]),
+                    parsedPathE["basen"],
+                ]);
                 pathMd = encodeURI(pathWiki);
+                pathMdAngle = pathWiki;
                 break;
             case "fullDirPath":
-                pathWiki = fileName.replace(/\\/g, "/");
+                pathWiki = normalizePath(fileName);
                 pathMd = parsedPathE["pathuri"];
+                pathMdAngle = pathWiki;
                 break;
             default:
                 pathWiki = fileName;
                 pathMd = parsedPathE["pathuri"];
+                pathMdAngle = pathWiki;
         }
-        return [pathWiki, pathMd, parsedPathE];
+        return {
+            pathWiki: pathWiki,
+            pathMd: pathMd,
+            pathMdAngle: pathMdAngle || pathWiki,
+            parsedPathE: parsedPathE,
+        };
     });
 }
 function getMDir(app, noteFile, settings, defaultdir = false, unique = "") {
     return __awaiter(this, void 0, void 0, function* () {
-        noteFile.parent.path;
-        const current_date = moment().format(settings.DateFormat);
-        const obsmediadir = app.vault.getConfig("attachmentFolderPath");
+        const current_date = obsidian.moment().format(settings.DateFormat);
+        const obsmediadir = safeGetConfig(app.vault, "attachmentFolderPath", "./");
         const mediadir = settings.mediaRootDir;
-        var attdir = settings.saveAttE;
+        let attdir = settings.saveAttE;
         if (defaultdir) {
             attdir = "";
         }
         let root = "/";
+        const pathCtx = {
+            notename: noteFile.basename,
+            unique: unique,
+            date: current_date,
+        };
         switch (attdir) {
-            case 'inFolderBelow':
-                root = mediadir
-                    .replace("${notename}", noteFile.basename)
-                    .replace("${unique}", unique)
-                    .replace("${date}", current_date);
+            case "inFolderBelow":
+                root = renderNameTemplate(mediadir, pathCtx, "path");
                 break;
-            case 'nextToNoteS':
-                root = (pathJoin([noteFile.parent.path, mediadir]))
-                    .replace("${notename}", noteFile.basename)
-                    .replace("${unique}", unique)
-                    .replace("${date}", current_date);
+            case "nextToNoteS":
+                root = pathJoin([
+                    noteFile.parent.path,
+                    renderNameTemplate(mediadir, pathCtx, "path"),
+                ]);
                 break;
             default:
-                if (obsmediadir === '/') {
-                    root = obsmediadir;
-                }
-                else if (obsmediadir === './') {
-                    root = pathJoin([noteFile.parent.path]);
-                }
-                else if (obsmediadir.match(/\.\/.+/g) !== null) {
-                    root = pathJoin([noteFile.parent.path, obsmediadir.replace('\.\/', '')]);
-                }
-                else {
-                    root = normalizePath(obsmediadir);
-                }
+                root =
+                    obsmediadir === "/"
+                        ? obsmediadir
+                        : obsmediadir === "./"
+                            ? pathJoin([noteFile.parent.path])
+                            : obsmediadir.match(/\.\/.+/g) !== null
+                                ? pathJoin([noteFile.parent.path, obsmediadir.replace("./", "")])
+                                : (root = normalizePath(obsmediadir));
         }
         return trimAny(root, ["/", "\\"]);
     });
 }
-function chooseFileName(adapter, dir, link, contentData, settings) {
+function chooseFileName(adapter, dir, link, contentData, settings, ctx = {}) {
     return __awaiter(this, void 0, void 0, function* () {
-        const parsedUrl = new url.URL(link);
+        const parsedUrl = new URL(link);
         const ignoredExt = settings.ignoredExt.split("|");
         let fileExt = yield getFileExt(contentData, parsedUrl.pathname);
-        logError("file: " + link + " content: " + contentData + " file ext: " + fileExt, false);
+        logError("file: " + link + " content size: " + contentData.byteLength + " bytes, ext: " + fileExt, false);
         if (fileExt == "unknown" && !settings.downUnknown) {
             return { fileName: "", needWrite: false };
         }
         if (ignoredExt.includes(fileExt)) {
             return { fileName: "", needWrite: false };
         }
-        const baseName = md5Sig(contentData);
-        let needWrite = true;
-        let fileName = "";
-        const suggestedName = pathJoin([dir, cleanFileName(`${baseName}` + `.${fileExt}`)]);
-        if (yield adapter.exists(suggestedName, false)) {
-            const fileData = yield adapter.readBinary(suggestedName);
-            const existing_file_md5 = md5Sig(fileData);
-            if (existing_file_md5 === baseName) {
-                fileName = suggestedName;
-                needWrite = false;
-            }
-            else {
-                fileName = pathJoin([dir, cleanFileName(Math.random().toString(9).slice(2) + `.${fileExt}`)]);
-            }
+        let rawName = parsedUrl.pathname;
+        try {
+            rawName = decodeURI(parsedUrl.pathname);
         }
-        else {
-            fileName = suggestedName;
+        catch (e) {
+            // use undecoded pathname if URI is malformed
         }
+        const originalname = rawName.endsWith("/") ? "" : path$1.parse(rawName).name;
+        const nameCtx = Object.assign(Object.assign({}, ctx), { md5: md5Sig(extractSamples$1(contentData)), originalname: originalname, unique: Math.random().toString(16).slice(2) });
+        const baseName = renderNameTemplate(settings.FileNameTemplate, nameCtx, "file");
+        const { fileName, needWrite } = yield resolveUniqueName(adapter, dir, baseName, fileExt, nameCtx.md5, { kind: "data", data: contentData });
         logError("File name: " + fileName, false);
         if (!fileName) {
             throw new Error("Failed to generate file name for media file.");
         }
-        //linkHashes.ensureHashGenerated(link, contentData);
         return { fileName, needWrite };
+    });
+}
+//frontmatter block only: from the leading "---" line up to and including the closing "---" line
+const FRONTMATTER_SPLIT_PATTERN = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+function splitFrontmatter(content) {
+    const match = content.match(FRONTMATTER_SPLIT_PATTERN);
+    if (!match) {
+        return ["", content];
+    }
+    return [content.slice(0, match[0].length), content.slice(match[0].length)];
+}
+function getFrontmatterSource(fmPart) {
+    if (!fmPart) {
+        return "";
+    }
+    const match = fmPart.match(/^[ \t]*source[ \t]*:[ \t]*(.*)$/im);
+    if (!match) {
+        return "";
+    }
+    return match[1]
+        .trim()
+        .replace(/^['"](.*)['"]$/, "$1")
+        .trim();
+}
+function FrontMatterParser(app, noteFile, SearchPattern) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const FrontMatterEmbeds = { files: [], urls: [] };
+        yield app.app.fileManager.processFrontMatter(noteFile, (frontmatter) => {
+            if (!frontmatter) {
+                return FrontMatterEmbeds;
+            }
+            Object.entries(frontmatter).forEach(([key, value]) => {
+                var _a, _b;
+                for (const reg_p of SearchPattern) {
+                    //a /g regex keeps lastIndex after .test() and would miss the next value
+                    reg_p.lastIndex = 0;
+                    const m = reg_p.exec(String(value));
+                    if (m !== null) {
+                        const LocLinkfound = (_a = m.groups) === null || _a === void 0 ? void 0 : _a.loclink;
+                        const UrlLinkfound = (_b = m.groups) === null || _b === void 0 ? void 0 : _b.urllink;
+                        if (LocLinkfound != undefined) {
+                            const FileBaseName = CtagsBrcks(LocLinkfound);
+                            const MDMatch = CtagsWhS(m[0]);
+                            FrontMatterEmbeds.files.push({
+                                key: key,
+                                match: MDMatch,
+                                link: FileBaseName,
+                            });
+                        }
+                        if (UrlLinkfound != undefined) {
+                            const FileBaseName = CtagsBrcks(UrlLinkfound);
+                            const MDMatch = CtagsWhS(m[0]);
+                            FrontMatterEmbeds.urls.push({
+                                key: key,
+                                match: MDMatch,
+                                link: FileBaseName,
+                            });
+                        }
+                    }
+                }
+            });
+        });
+        return FrontMatterEmbeds;
     });
 }
 
@@ -20631,14 +20516,15 @@ class ModalW1 extends obsidian.Modal {
         contentEl.createDiv({
             text: this.messg
         });
-        contentEl.createEl("button", {
-            cls: ["mod-cta"],
+        const btnContainer = contentEl.createDiv({ cls: "modal-btn-container" });
+        btnContainer.createEl("button", {
+            cls: ["mod-cta", "modal-btn"],
             text: "Cancel"
         }).addEventListener("click", () => __awaiter(this, void 0, void 0, function* () {
             this.close();
         }));
-        contentEl.createEl("button", {
-            cls: ["mod-cta"],
+        btnContainer.createEl("button", {
+            cls: ["mod-cta", "modal-btn", "modal-btn-primary"],
             text: "Confirm"
         }).addEventListener("click", () => __awaiter(this, void 0, void 0, function* () {
             this.close();
@@ -20653,26 +20539,37 @@ class ModalW1 extends obsidian.Modal {
     }
 }
 
-require('fs').promises;
+const path = nodePath$1;
 //import { count, log } from "console"
 class LocalImagesPlugin extends obsidian.Plugin {
     constructor() {
         super(...arguments);
         this.modifiedQueue = new UniqueQueue();
         this.intervalId = 0;
+        this.newfProcInt = 0;
+        this.isProcessingTimer = false;
         this.newfCreated = [];
         this.noteModified = [];
         this.newfMoveReq = true;
         this.newfCreatedByDownloader = [];
+        this.ctxMenuImageSrc = "";
+        this.ctxMenuImageFile = null;
+        this.origMenuShow = null;
+        this.ribbonIconEl = null;
+        this.isLoaded = false;
         // using arrow syntax for callbacks to correctly pass this context
         this.processActivePage = (defaultdir = false) => () => __awaiter(this, void 0, void 0, function* () {
             logError("processActivePage");
             try {
                 const activeFile = this.getCurrentNote();
+                if (!activeFile) {
+                    this.Notify(translate("Cannot get current note/canvas!"));
+                    return;
+                }
                 yield this.processPage(activeFile, defaultdir);
             }
             catch (e) {
-                showBalloon(`Please select a note or click inside selected note in canvas.`, this.settings.showNotifications);
+                this.Notify(translate("Please select a note or click inside selected note in canvas."));
                 return;
             }
         });
@@ -20686,7 +20583,8 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 if (this.ExemplaryOfMD(file.path)) {
                     if (notice) {
                         //setMessage() is undeclared but factically existing, so ignore the TS error  //@ts-expect-error
-                        notice.setMessage(APP_TITLE + `\nProcessing \n"${file.path}" \nPage ${index} of ${pagesCount}`);
+                        notice.setMessage(APP_TITLE +
+                            `\nProcessing \n"${file.path}" \nPage ${index} of ${pagesCount}`);
                     }
                     yield this.processPage(file);
                 }
@@ -20694,90 +20592,190 @@ class LocalImagesPlugin extends obsidian.Plugin {
             if (notice) {
                 // dum @ts-expect-error
                 notice.setMessage(APP_TITLE + `\n${pagesCount} pages were processed.`);
-                setTimeout(() => {
+                window.setTimeout(() => {
                     notice.hide();
                 }, NOTICE_TIMEOUT);
             }
         });
         this.removeOrphans = (type = undefined, filesToRemove = undefined, noteFile = undefined) => () => __awaiter(this, void 0, void 0, function* () {
-            var _a, _b, _c, _d, _e;
-            const obsmediadir = app.vault.getConfig("attachmentFolderPath");
+            var _a, _b, _c, _d, _e, _f, _g, _h;
+            const obsmediadir = safeGetConfig(this.app.vault, "attachmentFolderPath", "./");
             const allFiles = this.app.vault.getFiles();
             let oldRootdir = this.settings.mediaRootDir;
             if (type == "plugin") {
                 let orphanedAttachments = [];
                 let allAttachmentsLinks = [];
                 if (this.settings.saveAttE != "nextToNoteS" ||
-                    !path__default["default"].basename(oldRootdir).endsWith("${notename}") ||
+                    !path.basename(oldRootdir).endsWith("${notename}") ||
                     oldRootdir.includes("${date}")) {
-                    showBalloon("This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n", this.settings.showNotifications);
+                    this.Notify(translate("This command requires the settings 'Next to note in the folder specified below' and pattern '${notename}' at the end to be enabled, also the path cannot contain ${date} pattern.\nPlease, change settings first!\r\n"));
                     return;
                 }
                 if (!noteFile) {
                     noteFile = this.getCurrentNote();
                     if (!noteFile) {
-                        showBalloon("Please, select a note or click inside a note in canvas!", this.settings.showNotifications);
+                        this.Notify(translate("Please, select a note or click inside a note in canvas!"));
                         return;
                     }
                 }
-                if (this.ExemplaryOfMD(noteFile.path)) {
-                    oldRootdir = oldRootdir.replace("${notename}", (_a = path__default["default"].parse(noteFile.path)) === null || _a === void 0 ? void 0 : _a.name);
-                    oldRootdir = trimAny(pathJoin([(_b = path__default["default"].parse(noteFile.path)) === null || _b === void 0 ? void 0 : _b.dir, oldRootdir]), ["\/"]);
+                if (this.ExemplaryOfMD(noteFile.path) ||
+                    this.ExemplaryOfCANVAS(noteFile.path)) {
+                    oldRootdir = oldRootdir.replace("${notename}", (_a = path.parse(noteFile.path)) === null || _a === void 0 ? void 0 : _a.name);
+                    oldRootdir = trimAny(pathJoin([(_b = path.parse(noteFile.path)) === null || _b === void 0 ? void 0 : _b.dir, oldRootdir]), ["/"]);
                     if (!(yield this.app.vault.exists(oldRootdir))) {
-                        showBalloon("The attachment folder " + oldRootdir + " does not exist!", this.settings.showNotifications);
+                        this.Notify(translate("The attachment folder {p} does not exist!", [oldRootdir]));
                         return;
                     }
                     const allAttachments = yield ((_c = this.app.vault.getAbstractFileByPath(oldRootdir)) === null || _c === void 0 ? void 0 : _c.children);
                     const metaCache = this.app.metadataCache.getFileCache(noteFile);
                     const embeds = metaCache === null || metaCache === void 0 ? void 0 : metaCache.embeds;
                     const links = metaCache === null || metaCache === void 0 ? void 0 : metaCache.links;
+                    let frembeds = { files: [], urls: [] };
+                    try {
+                        frembeds = yield FrontMatterParser(this, noteFile, FRONTMATTER_SEARCH_PATTERN);
+                    }
+                    catch (e) {
+                        logError("Frontmatter of " + noteFile.path + " skipped: " + String(e));
+                        this.Notify(translate("Frontmatter of '{p}' skipped (parse error)", [noteFile.path]));
+                    }
+                    logError(embeds);
+                    logError(links);
+                    if (((_d = frembeds.files) === null || _d === void 0 ? void 0 : _d.length) > 0) {
+                        for (const frembed of frembeds.files) {
+                            allAttachmentsLinks.push(frembed.link);
+                        }
+                    }
                     if (embeds) {
                         for (const embed of embeds) {
-                            allAttachmentsLinks.push(path__default["default"].basename(embed.link));
+                            allAttachmentsLinks.push(path.parse(embed.link).name +
+                                trimTags(path.parse(embed.link).ext));
+                            logError(path.basename(embed.link));
                         }
                     }
                     if (links) {
                         for (const link of links) {
-                            allAttachmentsLinks.push(path__default["default"].basename(link.link));
+                            allAttachmentsLinks.push(path.parse(link.link).name + trimTags(path.parse(link.link).ext));
+                            logError(path.basename(link.link));
+                        }
+                    }
+                    if (this.ExemplaryOfCANVAS(noteFile.path)) {
+                        let canvasData;
+                        try {
+                            canvasData = JSON.parse(yield this.app.vault.cachedRead(noteFile));
+                        }
+                        catch (e) {
+                            logError("Parse canvas data error");
+                        }
+                        if (canvasData && canvasData.nodes && canvasData.nodes.length > 0) {
+                            for (const node of canvasData.nodes) {
+                                if (node.type === "file" || node.type === "image") {
+                                    const candidates = [
+                                        node.file,
+                                        node.url,
+                                        node.path,
+                                        node.source,
+                                        node.image,
+                                        node.media,
+                                        node.link,
+                                        node.attachment,
+                                        node.resource,
+                                        node.data,
+                                        node.value,
+                                        node.content,
+                                        node.filename,
+                                        node.name,
+                                        node.encodedData,
+                                    ];
+                                    for (const c of candidates) {
+                                        if (typeof c === "string" && c) {
+                                            allAttachmentsLinks.push(path.basename(c));
+                                        }
+                                    }
+                                    if (node.data &&
+                                        typeof node.data === "string" &&
+                                        node.data.startsWith("app://")) {
+                                        allAttachmentsLinks.push(path.basename(node.data));
+                                    }
+                                }
+                                else if (node.type == "text") {
+                                    try {
+                                        const AllNodeLinks = (_e = (yield this.app.internalPlugins.plugins.canvas.instance.index.parseText(node.text))) === null || _e === void 0 ? void 0 : _e.links;
+                                        if (AllNodeLinks) {
+                                            for (const Nodelink of AllNodeLinks) {
+                                                allAttachmentsLinks.push(path.basename(Nodelink.link));
+                                            }
+                                        }
+                                    }
+                                    catch (e) {
+                                        logError(e);
+                                    }
+                                }
+                            }
+                        }
+                        // Also scan raw canvas content for any links not caught by structured parsing
+                        try {
+                            const canvasContent = yield this.app.vault.cachedRead(noteFile);
+                            const extra = this.collectBasenamesFromContent(canvasContent);
+                            for (const b of extra) {
+                                if (!allAttachmentsLinks.includes(b)) {
+                                    allAttachmentsLinks.push(b);
+                                }
+                            }
+                        }
+                        catch (e) {
+                            logError(e);
                         }
                     }
                     if (allAttachments) {
                         for (const attach of allAttachments) {
-                            if (!allAttachmentsLinks.includes(attach.name) && attach.children == undefined) {
-                                logError("orph: " + attach.basename);
+                            if (!allAttachmentsLinks.includes(attach.name) &&
+                                attach.children == undefined) {
+                                logError("An orphan: " + attach.name);
                                 orphanedAttachments.push(attach);
                             }
                         }
                     }
+                    logError(allAttachments);
                     if (orphanedAttachments.length > 0) {
                         const mod = new ModalW1(this.app);
-                        mod.messg = "Confirm remove " + orphanedAttachments.length + " orphan(s) from '" + oldRootdir + "'\r\n\r\n      ";
+                        mod.messg =
+                            "Confirm remove " +
+                                orphanedAttachments.length +
+                                " orphan(s) from '" +
+                                oldRootdir +
+                                "'\r\n\r\n      ";
                         mod.plugin = this;
                         mod.callbackFunc = this.removeOrphans("execremove", orphanedAttachments);
                         mod.open();
                     }
                     else {
-                        showBalloon("No orphaned files found!", this.settings.showNotifications);
+                        this.Notify(translate("No orphaned files found!"));
                     }
                 }
             }
             if (type == "obsidian") {
                 if (obsmediadir.slice(0, 2) == "./" || obsmediadir == "/") {
-                    showBalloon("This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n", this.settings.showNotifications);
+                    this.Notify(translate("This command cannot run on vault's root or on subfolder next to note!\nPlease, change settings first!\r\n"));
                     return;
                 }
-                const allAttachments = (_d = this.app.vault.getAbstractFileByPath(obsmediadir)) === null || _d === void 0 ? void 0 : _d.children;
+                const allAttachments = (_f = this.app.vault.getAbstractFileByPath(obsmediadir)) === null || _f === void 0 ? void 0 : _f.children;
                 let orphanedAttachments = [];
                 let allAttachmentsLinks = [];
+                const progressNotice = new obsidian.Notice(translate("Searching for orphaned attachments..."), 0);
+                let processed = 0;
                 if (allFiles) {
                     for (const file of allFiles) {
+                        processed++;
+                        if (processed % 25 === 0) {
+                            progressNotice.setMessage(`${APP_TITLE}\n${translate("Searching")}... ${processed}/${allFiles.length}`);
+                        }
                         //Fix for canvas files
                         if (file !== null && this.ExemplaryOfCANVAS(file.path)) {
                             logError(file);
                             logError(this.app.metadataCache.getCache(file.path));
                             let canvasData;
                             try {
-                                canvasData = JSON.parse(yield app.vault.cachedRead(file));
+                                canvasData = JSON.parse(yield this.app.vault.cachedRead(file));
                             }
                             catch (e) {
                                 logError("Parse canvas data error");
@@ -20786,46 +20784,106 @@ class LocalImagesPlugin extends obsidian.Plugin {
                             if (canvasData.nodes && canvasData.nodes.length > 0) {
                                 for (const node of canvasData.nodes) {
                                     logError(node);
-                                    if (node.type === "file") {
-                                        logError("file json");
-                                        allAttachmentsLinks.push(path__default["default"].basename(node.file));
+                                    if (node.type === "file" || node.type === "image") {
+                                        logError("file/image json");
+                                        const candidates = [
+                                            node.file,
+                                            node.url,
+                                            node.path,
+                                            node.source,
+                                            node.image,
+                                            node.media,
+                                            node.link,
+                                            node.attachment,
+                                            node.resource,
+                                            node.data,
+                                            node.value,
+                                            node.content,
+                                            node.filename,
+                                            node.name,
+                                            node.encodedData,
+                                        ];
+                                        for (const c of candidates) {
+                                            if (typeof c === "string" && c) {
+                                                allAttachmentsLinks.push(path.basename(c));
+                                            }
+                                        }
+                                        if (node.data &&
+                                            typeof node.data === "string" &&
+                                            node.data.startsWith("app://")) {
+                                            allAttachmentsLinks.push(path.basename(node.data));
+                                        }
                                     }
                                     else if (node.type == "text") {
                                         logError("text json");
                                         //https://github.com/Fevol/obsidian-typings
-                                        //Undocumented API may be altered in the future
-                                        const AllNodeLinks = (_e = (yield this.app.internalPlugins.plugins.canvas.instance.index.parseText(node.text))) === null || _e === void 0 ? void 0 : _e.links;
+                                        //Undocumented API, may be altered in the future
+                                        const AllNodeLinks = (_g = (yield this.app.internalPlugins.plugins.canvas.instance.index.parseText(node.text))) === null || _g === void 0 ? void 0 : _g.links;
                                         logError(AllNodeLinks);
                                         if (AllNodeLinks === undefined) {
                                             continue;
                                         }
                                         for (const Nodelink of AllNodeLinks) {
-                                            allAttachmentsLinks.push(path__default["default"].basename(Nodelink.link));
+                                            allAttachmentsLinks.push(path.basename(Nodelink.link));
                                         }
                                     }
                                 }
+                            }
+                            // Also scan raw canvas content
+                            try {
+                                const canvasContent = yield this.app.vault.cachedRead(file);
+                                const extra = this.collectBasenamesFromContent(canvasContent);
+                                for (const b of extra) {
+                                    if (!allAttachmentsLinks.includes(b)) {
+                                        allAttachmentsLinks.push(b);
+                                    }
+                                }
+                            }
+                            catch (e) {
+                                logError(e);
                             }
                         }
                         if (file !== null && this.ExemplaryOfMD(file.path)) {
                             const metaCache = this.app.metadataCache.getCache(file.path);
                             const embeds = metaCache === null || metaCache === void 0 ? void 0 : metaCache.embeds;
                             const links = metaCache === null || metaCache === void 0 ? void 0 : metaCache.links;
+                            let frembeds = {
+                                files: [],
+                                urls: [],
+                            };
+                            try {
+                                frembeds = yield FrontMatterParser(this, file, FRONTMATTER_SEARCH_PATTERN);
+                            }
+                            catch (e) {
+                                logError("Frontmatter of " + file.path + " skipped: " + String(e));
+                                this.Notify(translate("Frontmatter of '{p}' skipped (parse error)", [file.path]));
+                            }
                             logError(embeds);
                             logError(links);
+                            if (((_h = frembeds.files) === null || _h === void 0 ? void 0 : _h.length) > 0) {
+                                for (const frembed of frembeds.files) {
+                                    allAttachmentsLinks.push(frembed.link);
+                                }
+                            }
                             if (embeds) {
                                 for (const embed of embeds) {
-                                    allAttachmentsLinks.push(path__default["default"].basename(embed.link));
+                                    const parsedPath = path.parse(embed.link);
+                                    allAttachmentsLinks.push(parsedPath.name + trimTags(parsedPath.ext));
                                 }
                             }
                             if (links) {
                                 for (const link of links) {
-                                    allAttachmentsLinks.push(path__default["default"].basename(link.link));
+                                    const parsedPath = path.parse(link.link);
+                                    allAttachmentsLinks.push(parsedPath.name + trimTags(parsedPath.ext));
                                 }
                             }
                         }
                     }
+                    progressNotice.hide();
+                    logError(allAttachments);
                     for (const attach of allAttachments) {
-                        if (!allAttachmentsLinks.includes(attach.name) && attach.children == undefined) {
+                        if (!allAttachmentsLinks.includes(attach.name) &&
+                            attach.children == undefined) {
                             logError(allAttachmentsLinks);
                             logError(attach.name);
                             logError("orph: " + attach.name);
@@ -20837,25 +20895,30 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 logError(orphanedAttachments, true);
                 if (orphanedAttachments.length > 0) {
                     const mod = new ModalW1(this.app);
-                    mod.messg = "Confirm remove " + orphanedAttachments.length + " orphan(s) from '" + obsmediadir + "  '\r\n \
+                    mod.messg =
+                        "Confirm remove " +
+                            orphanedAttachments.length +
+                            " orphan(s) from '" +
+                            String(obsmediadir) +
+                            "  '\r\n \
           NOTE: Be careful when running this command on Obsidian attachments folder, since some html-linked files may also be moved.\r\n      ";
                     mod.plugin = this;
                     mod.callbackFunc = this.removeOrphans("execremove", orphanedAttachments);
                     mod.open();
                 }
                 else {
-                    showBalloon("No orphaned files found!", this.settings.showNotifications);
+                    this.Notify(translate("No orphaned files found!"));
                 }
             }
             if (type == "execremove") {
-                const useSysTrash = (this.app.vault.getConfig("trashOption") === "system");
+                const useSysTrash = safeGetConfig(this.app.vault, "trashOption") === "system";
                 const remcompl = this.settings.removeOrphansCompl;
                 let msg = "";
                 if (filesToRemove) {
                     filesToRemove.forEach((el) => {
                         if (remcompl) {
                             msg = "were deleted completely.";
-                            this.app.vault.delete(el, true);
+                            void this.app.vault.delete(el, true);
                         }
                         else {
                             if (useSysTrash) {
@@ -20864,11 +20927,11 @@ class LocalImagesPlugin extends obsidian.Plugin {
                             else {
                                 msg = "were moved to the Obsidian garbage can.";
                             }
-                            this.app.vault.trash(el, useSysTrash);
+                            void this.app.vault.trash(el, useSysTrash);
                         }
                     });
                 }
-                showBalloon(filesToRemove.length + " file(s) " + msg, this.settings.showNotifications);
+                this.Notify(translate("{p} file(s) {p}", [String(filesToRemove.length), msg]));
             }
         });
         this.openProcessAllModal = () => {
@@ -20879,132 +20942,99 @@ class LocalImagesPlugin extends obsidian.Plugin {
             mod.open();
         };
         this.processMdFilesOnTimer = () => __awaiter(this, void 0, void 0, function* () {
-            var _f;
-            const th = this;
-            function onRet() {
-                th.newfCreated = [];
-                th.newfCreatedByDownloader = [];
-                th.noteModified = [];
-                th.newfMoveReq = false;
-                window.clearInterval(th.newfProcInt);
-                th.newfProcInt = 0;
-            }
-            logError("func processMdFilesOnTimer:\r\n");
-            logError(this.noteModified, true);
+            var _j, _k;
+            //prevent re-entry: vault.modify inside this handler triggers on("modify")
+            //which restarts the timer and causes duplicate "note processed" notifications
+            if (this.isProcessingTimer)
+                return;
+            this.isProcessingTimer = true;
+            logError("processMdFilesOnTimer: \r\nNote:\r\n");
             try {
                 window.clearInterval(this.newfProcInt);
                 this.newfProcInt = 0;
                 this.newfMoveReq = false;
                 let itemcount = 0;
-                const useMdLinks = this.app.vault.getConfig("useMarkdownLinks");
-                for (let note of this.noteModified) {
+                for (const note of this.noteModified) {
                     const metaCache = this.app.metadataCache.getFileCache(note);
                     let filedata = yield this.app.vault.cachedRead(note);
-                    let pr = false;
-                    for (const reg_p of MD_SEARCH_PATTERN) {
-                        if (reg_p.test(filedata)) {
-                            pr = true;
-                            break;
-                        }
-                    }
                     const mdir = yield getMDir(this.app, note, this.settings);
                     const obsmdir = yield getMDir(this.app, note, this.settings, true);
-                    let embeds = metaCache === null || metaCache === void 0 ? void 0 : metaCache.embeds;
+                    const embeds = metaCache === null || metaCache === void 0 ? void 0 : metaCache.embeds;
                     if (obsmdir != "" && !(yield this.app.vault.adapter.exists(obsmdir))) {
                         if (!this.settings.DoNotCreateObsFolder) {
-                            this.ensureFolderExists(obsmdir);
-                            showBalloon("You obsidian media folder set to '" + obsmdir + "', and has been created by the plugin. Please, try again. ", this.settings.showNotifications);
-                            onRet();
+                            void this.ensureFolderExists(obsmdir);
+                            this.Notify(translate("You obsidian media folder set to {p}, and has been created by the plugin. Please, try again.", [obsmdir]));
+                            this.onRet();
                         }
                         return;
                     }
-                    if (embeds || pr) {
+                    if (embeds || MD_SEARCH_PATTERN.some((reg_p) => reg_p.test(filedata))) {
                         yield this.ensureFolderExists(mdir);
-                        for (let el of embeds) {
+                        for (let el of embeds !== null && embeds !== void 0 ? embeds : []) {
                             logError(el);
-                            let oldpath = pathJoin([obsmdir, path__default["default"].basename(el.link)]);
-                            let oldtag = el["original"];
-                            logError(useMdLinks);
+                            const elBaseName = path.basename(el.link);
+                            let oldpath = pathJoin([obsmdir, elBaseName]);
+                            let oldtag = el.original;
                             logError(this.newfCreated);
-                            if ((this.newfCreated.indexOf(el.link) != -1 || (obsmdir != "" && (this.newfCreated.includes(oldpath) || this.newfCreated.includes(el.link)))) &&
+                            if ((this.newfCreated.indexOf(el.link) != -1 ||
+                                (obsmdir != "" &&
+                                    (this.newfCreated.includes(oldpath) ||
+                                        this.newfCreated.includes(el.link)))) &&
                                 !this.newfCreatedByDownloader.includes(oldtag)) {
                                 if (!(yield this.app.vault.adapter.exists(oldpath))) {
-                                    logError("Cannot find " + el.link + " skipping...");
+                                    logError(`Cannot find ${el.link} skipping...`);
                                     continue;
                                 }
-                                let newpath = pathJoin([mdir, cFileName(path__default["default"].basename(el.link))]);
-                                let newlink = yield getRDir(note, this.settings, newpath);
-                                logError(el.link);
-                                //let newBinData: Buffer | null = null
-                                let newBinData = null;
-                                let newMD5 = null;
-                                const oldBinData = yield readFromDiskB(pathJoin([this.app.vault.adapter.basePath, oldpath]), 5000);
-                                const oldMD5 = md5Sig(oldBinData);
-                                const fileExt = yield getFileExt(oldBinData, oldpath);
-                                logError("oldbindata: " + oldBinData);
+                                const samples = yield readSamples(this.app.vault.adapter, oldpath);
+                                const oldMD5 = md5Sig(samples);
+                                const fileExt = yield getFileExt(samples[0], oldpath);
                                 logError("oldext: " + fileExt);
+                                let newBinData = null;
+                                let contentHash = oldMD5;
+                                let targetExt = path.extname(el.link);
+                                if (!targetExt && fileExt && fileExt != "unknown") {
+                                    targetExt = "." + fileExt;
+                                }
                                 if (this.settings.PngToJpegLocal && fileExt == "png") {
-                                    let compType = "image/jpg";
-                                    let compExt = ".jpg";
-                                    if (this.settings.ImgCompressionType == "image/webp") {
-                                        compType = "image/webp";
-                                        compExt = ".webp";
-                                    }
-                                    logError("Compressing image to ");
-                                    const blob = new Blob([new Uint8Array(yield this.app.vault.adapter.readBinary(oldpath))]);
-                                    newBinData = yield blobToJpegArrayBuffer(blob, this.settings.JpegQuality * 0.01, compType);
-                                    newMD5 = md5Sig(newBinData);
+                                    const compExt = this.settings.ImgCompressionType == "image/webp"
+                                        ? ".webp"
+                                        : ".jpeg";
+                                    logError("Compressing image to " + compExt);
+                                    newBinData = yield blobToJpegArrayBuffer(yield this.app.vault.adapter.readBinary(oldpath), this.settings.JpegQuality * 0.01, this.settings.ImgCompressionType);
+                                    logError("newBinData: ");
                                     logError(newBinData);
                                     if (newBinData != null) {
-                                        if (this.settings.useMD5ForNewAtt) {
-                                            newpath = pathJoin([mdir, newMD5 + compExt]);
-                                        }
-                                        else {
-                                            newpath = pathJoin([mdir, cFileName(((_f = path__default["default"].parse(el.link)) === null || _f === void 0 ? void 0 : _f.name) + compExt)]);
-                                        }
-                                        newlink = yield getRDir(note, this.settings, newpath);
+                                        contentHash = md5Sig(extractSamples$1(newBinData));
+                                        targetExt = compExt;
                                     }
                                 }
-                                else if (this.settings.useMD5ForNewAtt) {
-                                    newpath = pathJoin([mdir, oldMD5 + path__default["default"].extname(el.link)]);
-                                    newlink = yield getRDir(note, this.settings, newpath);
-                                }
-                                else if (!this.settings.useMD5ForNewAtt) {
-                                    newpath = pathJoin([mdir, cFileName(path__default["default"].basename(el.link))]);
-                                    newlink = yield getRDir(note, this.settings, newpath);
-                                }
-                                if (yield this.app.vault.adapter.exists(newpath)) {
-                                    let newFMD5;
-                                    if (newBinData != null) {
-                                        newFMD5 = md5Sig(yield this.app.vault.adapter.readBinary(newpath));
-                                    }
-                                    else {
-                                        newFMD5 = md5Sig(yield readFromDiskB(pathJoin([this.app.vault.adapter.basePath, newpath]), 5000));
-                                    }
-                                    if (newMD5 === newFMD5 || (oldMD5 === newFMD5 && oldpath != newpath)) {
-                                        logError(path__default["default"].dirname(oldpath));
+                                const nameCtx = {
+                                    md5: contentHash,
+                                    originalname: (_k = (_j = path.parse(el.link)) === null || _j === void 0 ? void 0 : _j.name) !== null && _k !== void 0 ? _k : "",
+                                    notename: note.basename,
+                                    date: obsidian.moment().format(this.settings.DateFormat),
+                                    unique: Math.random().toString(16).slice(2),
+                                };
+                                const baseName = renderNameTemplate(this.settings.FileNameTemplate, nameCtx, "file");
+                                const resolved = yield resolveUniqueName(this.app.vault.adapter, mdir, baseName, targetExt, contentHash, newBinData !== null
+                                    ? { kind: "data", data: newBinData }
+                                    : { kind: "file", path: oldpath });
+                                const newpath = resolved.fileName;
+                                const needWrite = resolved.needWrite;
+                                let { pathWiki, pathMd, pathMdAngle } = yield getRDir(note, this.settings, newpath);
+                                if (!needWrite) {
+                                    if (oldpath != newpath) {
+                                        logError(path.dirname(oldpath));
                                         logError("Deleting duplicate file: " + oldpath);
                                         yield this.app.vault.adapter.remove(oldpath);
                                     }
-                                    else if (oldpath != newpath) {
-                                        logError("Renaming existing: " + oldpath);
-                                        let inc = 1;
-                                        while (yield this.app.vault.adapter.exists(newpath)) {
-                                            newpath = pathJoin([mdir, `(${inc}) ` + cFileName(path__default["default"].basename(el.link))]);
-                                            inc++;
-                                        }
-                                        newlink = yield getRDir(note, this.settings, newpath);
-                                        yield this.app.vault.adapter.rename(oldpath, newpath);
-                                    }
                                 }
-                                else {
+                                else if (newpath != oldpath) {
                                     logError(`renaming  ${oldpath}  to  ${newpath}`);
                                     try {
                                         if (newBinData != null) {
-                                            yield this.app.vault.adapter.writeBinary(newpath, newBinData).then();
-                                            {
-                                                yield this.app.vault.adapter.remove(oldpath);
-                                            }
+                                            yield this.app.vault.adapter.writeBinary(newpath, newBinData);
+                                            yield this.app.vault.adapter.remove(oldpath);
                                         }
                                         else {
                                             yield this.app.vault.adapter.rename(oldpath, newpath);
@@ -21014,18 +21044,15 @@ class LocalImagesPlugin extends obsidian.Plugin {
                                         logError(error);
                                     }
                                 }
-                                let addName = "";
-                                if (this.settings.addNameOfFile) {
-                                    if (useMdLinks) {
-                                        addName = `[Open: ${path__default["default"].basename(el.link)}](${newlink[1]})\r\n`;
-                                    }
-                                    else {
-                                        addName = `[[${newlink[0]}|Open: ${path__default["default"].basename(el.link)}]]\r\n`;
-                                    }
-                                }
-                                let newtag = addName + oldtag.replace(el.link, newlink[0]);
+                                // const vvv = MarkdownLinkParser(el.link);
+                                const useMdLinks = this.settings.useMarkdownLinkFormat ||
+                                    safeGetConfig(this.app.vault, "useMarkdownLinks", false);
+                                let newtag = oldtag.replace(el.link, pathWiki);
                                 if (useMdLinks) {
-                                    newtag = addName + oldtag.replace(encObsURI(el.link), newlink[1]);
+                                    const mdLink = this.settings.useMarkdownLinkFormat
+                                        ? `<${pathMdAngle}>`
+                                        : pathMd;
+                                    newtag = oldtag.replace(encObsURI(el.link), mdLink);
                                 }
                                 filedata = filedata.replaceAll(oldtag, newtag);
                                 itemcount++;
@@ -21034,40 +21061,44 @@ class LocalImagesPlugin extends obsidian.Plugin {
                     }
                     if (itemcount > 0) {
                         yield this.app.vault.modify(note, filedata);
-                        showBalloon(itemcount + " attachments for note " + note.path + " were processed.", this.settings.showNotifications);
+                        this.Notify(translate("{p} attachments for note {p} were processed.", [String(itemcount), note.path]));
                         itemcount = 0;
                     }
                 }
             }
             catch (e) {
                 logError(e);
-                onRet();
+                this.onRet();
             }
-            onRet();
+            this.onRet();
+            this.isProcessingTimer = false;
         });
         this.setTitleAsName = () => __awaiter(this, void 0, void 0, function* () {
             try {
                 const noteFile = this.getCurrentNote();
                 const fileData = yield this.app.vault.cachedRead(noteFile);
                 const title = fileData.match(/^#{1,6} .+?($|\n)/gm);
-                var ind = 0;
+                let ind = 0;
                 if (title !== null) {
                     const newName = cFileName(trimAny(title[0].toString(), ["#", " "])).slice(0, 200);
-                    var fullPath = pathJoin([noteFile.parent.path, newName + ".md"]);
-                    var fExist = yield this.app.vault.exists(fullPath);
+                    let fullPath = pathJoin([noteFile.parent.path, newName + ".md"]);
+                    let fExist = yield this.app.vault.exists(fullPath);
                     if (trimAny(noteFile.path, ["\\", "/"]) != trimAny(fullPath, ["\\", "/"])) {
                         while (fExist) {
                             ind++;
-                            var fullPath = pathJoin([noteFile.parent.path, newName + " (" + ind + ")" + ".md"]);
-                            var fExist = yield this.app.vault.exists(fullPath);
+                            let fullPath = pathJoin([
+                                noteFile.parent.path,
+                                newName + " (" + ind + ")" + ".md",
+                            ]);
+                            yield this.app.vault.exists(fullPath);
                         }
                         yield this.app.vault.rename(noteFile, fullPath);
-                        showBalloon(`The note was renamed to ` + fullPath, this.settings.showNotifications);
+                        this.Notify(translate("The note was renamed to {p}", [fullPath]));
                     }
                 }
             }
             catch (e) {
-                showBalloon(`Cannot rename.`, this.settings.showNotifications);
+                this.Notify(translate("Cannot rename."));
                 return;
             }
         });
@@ -21077,94 +21108,160 @@ class LocalImagesPlugin extends obsidian.Plugin {
         this.convertSelToMD = () => __awaiter(this, void 0, void 0, function* () {
             this.app.workspace.activeEditor.editor.replaceSelection(obsidian.htmlToMarkdown(yield this.app.workspace.activeEditor.getSelection()));
         });
+        this.processingFiles = new Set();
         this.processModifiedQueue = () => __awaiter(this, void 0, void 0, function* () {
             const iteration = this.modifiedQueue.iterationQueue();
             for (const page of iteration) {
-                this.processPage(page, false);
+                if (this.processingFiles.has(page.path))
+                    continue;
+                void this.processPage(page, false);
             }
         });
     }
     onload() {
+        this.isLoaded = true;
+        this.settings = Object.assign({}, DEFAULT_SETTINGS);
+        this.registerCommands();
+        void this.initPlugin();
+    }
+    // Commands registered synchronously — before any async gap —
+    // so Obsidian can properly clean them up on unload.
+    registerCommands() {
+        this.addCommand({
+            id: "download-images",
+            name: "Localize attachments for the current note (plugin folder)",
+            callback: this.processActivePage(false),
+        });
+        this.addCommand({
+            id: "download-images-def",
+            name: "Localize attachments for the current note (Obsidian folder)",
+            callback: this.processActivePage(true),
+        });
+        if (!this.settings.disAddCom) {
+            this.ribbonIconEl = this.addRibbonIcon("dice", APP_TITLE + "\r\nLocalize attachments (plugin folder)", () => {
+                void this.processActivePage(false)();
+            });
+            this.addCommand({
+                id: "set-title-as-name",
+                name: "Set the first found # header as a note name.",
+                callback: this.setTitleAsName,
+            });
+            this.addCommand({
+                id: "download-images-all",
+                name: "Localize attachments for all your notes (plugin folder)",
+                callback: this.openProcessAllModal,
+            });
+            this.addCommand({
+                id: "convert-selection-to-URI",
+                name: "Convert selection to URI",
+                callback: this.convertSelToURI,
+            });
+            this.addCommand({
+                id: "convert-selection-to-md",
+                name: "Convert selection from html to markdown",
+                callback: this.convertSelToMD,
+            });
+            this.addCommand({
+                id: "remove-orphans-from-obsidian-folder",
+                name: "Remove all orphaned attachments (Obsidian folder)",
+                callback: () => {
+                    void this.removeOrphans("obsidian")();
+                },
+            });
+            this.addCommand({
+                id: "remove-orphans-from-plugin-folder",
+                name: "Remove all orphaned attachments (Plugin folder)",
+                callback: () => {
+                    void this.removeOrphans("plugin")();
+                },
+            });
+        }
+    }
+    initPlugin() {
         return __awaiter(this, void 0, void 0, function* () {
             yield this.loadSettings();
-            this.addCommand({
-                id: "download-images",
-                name: "Localize attachments for the current note (plugin folder)",
-                callback: this.processActivePage(false),
-            });
-            this.addCommand({
-                id: "download-images-def",
-                name: "Localize attachments for the current note (Obsidian folder)",
-                callback: this.processActivePage(true),
-            });
-            if (!this.settings.disAddCom) {
-                this.addRibbonIcon("dice", APP_TITLE + "\r\nLocalize attachments (plugin folder)", () => {
-                    this.processActivePage(false)();
-                });
-                this.addCommand({
-                    id: "set-title-as-name",
-                    name: "Set the first found # header as a note name.",
-                    callback: this.setTitleAsName,
-                });
-                this.addCommand({
-                    id: "download-images-all",
-                    name: "Localize attachments for all your notes (plugin folder)",
-                    callback: this.openProcessAllModal,
-                });
-                this.addCommand({
-                    id: "convert-selection-to-URI",
-                    name: "Convert selection to URI",
-                    callback: this.convertSelToURI,
-                });
-                this.addCommand({
-                    id: "convert-selection-to-md",
-                    name: "Convert selection from html to markdown",
-                    callback: this.convertSelToMD,
-                });
-                this.addCommand({
-                    id: "remove-orphans-from-obsidian-folder",
-                    name: "Remove all orphaned attachments (Obsidian folder)",
-                    callback: () => { this.removeOrphans("obsidian")(); },
-                });
-                this.addCommand({
-                    id: "remove-orphans-from-plugin-folder",
-                    name: "Remove all orphaned attachments (Plugin folder)",
-                    callback: () => { this.removeOrphans("plugin")(); },
-                });
-            }
+            if (!this.isLoaded)
+                return;
+            //the image widget builds its own context menu and never triggers workspace "editor-menu",
+            //so remember the clicked remote image here and inject the item when the menu is about to show
+            this.registerDomEvent(document, "contextmenu", (evt) => {
+                var _a;
+                this.ctxMenuImageSrc = "";
+                this.ctxMenuImageFile = null;
+                if (!this.settings.contextMenuDownload) {
+                    return;
+                }
+                const target = evt.target;
+                if (!(target instanceof HTMLImageElement)) {
+                    return;
+                }
+                try {
+                    const proto = new URL(target.src).protocol;
+                    if (proto === "http:" || proto === "https:" || proto === "data:") {
+                        this.ctxMenuImageSrc = target.src;
+                        const view = this.app.workspace.getActiveViewOfType(obsidian.MarkdownView);
+                        this.ctxMenuImageFile = (_a = view === null || view === void 0 ? void 0 : view.file) !== null && _a !== void 0 ? _a : null;
+                    }
+                }
+                catch (e) {
+                    logError("contextmenu: not an absolute url: " + target.src);
+                }
+            }, true);
+            // capture plugin 'this' — inside showAtMouseEvent, 'this' refers to Menu instance
+            const plugin = this;
+            this.origMenuShow = obsidian.Menu.prototype.showAtMouseEvent;
+            obsidian.Menu.prototype.showAtMouseEvent = function (evt) {
+                const src = plugin.ctxMenuImageSrc;
+                const file = plugin.ctxMenuImageFile;
+                plugin.ctxMenuImageSrc = "";
+                plugin.ctxMenuImageFile = null;
+                if (src && file && plugin.settings.contextMenuDownload) {
+                    this.addItem((item) => {
+                        item
+                            .setTitle(translate("Download this image"))
+                            .setSection("image")
+                            .setIcon("download")
+                            .onClick(() => {
+                            void plugin.downloadSingleImage(file, src);
+                        });
+                    });
+                }
+                return plugin.origMenuShow.call(this, evt);
+            };
             // Some file has been created
-            this.app.vault.on('create', (file) => __awaiter(this, void 0, void 0, function* () {
+            this.app.vault.on("create", (file) => __awaiter(this, void 0, void 0, function* () {
                 var _a;
                 logError("New file created: " + file.path);
-                if (this.ExemplaryOfMD(file.path) && !this.ThePathExcluded(String((_a = file.parent) === null || _a === void 0 ? void 0 : _a.path))) {
-                    this.onMdCreateFunc(file);
+                if (this.ExemplaryOfMD(file.path) &&
+                    !this.ThePathExcluded(String((_a = file.parent) === null || _a === void 0 ? void 0 : _a.path))) {
+                    void this.onMdCreateFunc(file);
                 }
                 else {
-                    this.onFCreateFunc(file);
+                    void this.onFCreateFunc(file);
                 }
             }));
             // Some file has been deleted
-            this.app.vault.on('delete', (file) => __awaiter(this, void 0, void 0, function* () {
+            this.app.vault.on("delete", (file) => __awaiter(this, void 0, void 0, function* () {
                 if (!file ||
                     !(file instanceof obsidian.TFile) ||
-                    !(this.ExemplaryOfMD(file.path)) ||
+                    !this.ExemplaryOfMD(file.path) ||
                     !this.settings.removeMediaFolder ||
                     this.settings.saveAttE != "nextToNoteS") {
                     return;
                 }
                 let rootdir = this.settings.mediaRootDir;
-                const useSysTrash = (this.app.vault.getConfig("trashOption") === "system");
+                const useSysTrash = safeGetConfig(this.app.vault, "trashOption") === "system";
                 if (this.settings.saveAttE !== "obsFolder" &&
-                    path__default["default"].basename(rootdir).includes("${notename}") &&
+                    path.basename(rootdir).includes("${notename}") &&
                     !rootdir.includes("${date}")) {
                     rootdir = rootdir.replace("${notename}", file.basename);
                     if (this.settings.saveAttE == "nextToNoteS") {
-                        rootdir = pathJoin([path__default["default"].dirname((file === null || file === void 0 ? void 0 : file.path) || ""), rootdir]);
+                        rootdir = pathJoin([path.dirname((file === null || file === void 0 ? void 0 : file.path) || ""), rootdir]);
                     }
                     try {
                         if (this.app.vault.getAbstractFileByPath(rootdir) instanceof obsidian.TFolder) {
-                            this.app.vault.trash(app.vault.getAbstractFileByPath(rootdir), useSysTrash);
-                            showBalloon("Attachment folder " + rootdir + " was moved to trash can.", this.settings.showNotifications);
+                            void this.app.vault.trash(this.app.vault.getAbstractFileByPath(rootdir), useSysTrash);
+                            this.Notify(translate("Attachment folder {p} was moved to trash can.", [rootdir]));
                         }
                     }
                     catch (e) {
@@ -21173,7 +21270,7 @@ class LocalImagesPlugin extends obsidian.Plugin {
                     }
                 }
             }));
-            this.app.vault.on('rename', (file, oldPath) => __awaiter(this, void 0, void 0, function* () {
+            this.app.vault.on("rename", (file, oldPath) => __awaiter(this, void 0, void 0, function* () {
                 var _b, _c, _d, _e;
                 if (!file ||
                     !(file instanceof obsidian.TFile) ||
@@ -21185,24 +21282,24 @@ class LocalImagesPlugin extends obsidian.Plugin {
                     return;
                 }
                 let oldRootdir = this.settings.mediaRootDir;
-                if (path__default["default"].basename(oldRootdir).includes("${notename}") &&
+                if (path.basename(oldRootdir).includes("${notename}") &&
                     !oldRootdir.includes("${date}")) {
-                    oldRootdir = oldRootdir.replace("${notename}", (_c = path__default["default"].parse(oldPath)) === null || _c === void 0 ? void 0 : _c.name);
-                    let newRootDir = oldRootdir.replace((_d = path__default["default"].parse(oldPath)) === null || _d === void 0 ? void 0 : _d.name, (_e = path__default["default"].parse(file.path)) === null || _e === void 0 ? void 0 : _e.name);
+                    oldRootdir = oldRootdir.replace("${notename}", (_c = path.parse(oldPath)) === null || _c === void 0 ? void 0 : _c.name);
+                    let newRootDir = oldRootdir.replace((_d = path.parse(oldPath)) === null || _d === void 0 ? void 0 : _d.name, (_e = path.parse(file.path)) === null || _e === void 0 ? void 0 : _e.name);
                     let newRootDir_ = newRootDir;
                     let oldRootdir_ = oldRootdir;
-                    oldRootdir_ = pathJoin([(path__default["default"].dirname(oldPath) || ""), oldRootdir]);
-                    newRootDir_ = pathJoin([(path__default["default"].dirname(file.path) || ""), newRootDir]);
+                    oldRootdir_ = pathJoin([path.dirname(oldPath) || "", oldRootdir]);
+                    newRootDir_ = pathJoin([path.dirname(file.path) || "", newRootDir]);
                     try {
                         if (this.app.vault.getAbstractFileByPath(oldRootdir_) instanceof obsidian.TFolder) {
-                            yield this.ensureFolderExists(path__default["default"].dirname(newRootDir_));
+                            yield this.ensureFolderExists(path.dirname(newRootDir_));
                             //await this.app.fileManager.renameFile(app.vault.getAbstractFileByPath(oldRootdir),newRootDir)
                             yield this.app.vault.adapter.rename(oldRootdir_, newRootDir_);
-                            showBalloon("Attachment folder was renamed to " + newRootDir_, this.settings.showNotifications);
+                            this.Notify(translate("Attachment folder was renamed to {p}", [newRootDir_]));
                         }
                     }
                     catch (e) {
-                        showBalloon("Cannot move attachment folder: \r\n" + e, this.settings.showNotifications);
+                        this.Notify(translate("Cannot move attachment folder: \r\n{p}", [String(e)]));
                         logError(e);
                         return;
                     }
@@ -21210,11 +21307,11 @@ class LocalImagesPlugin extends obsidian.Plugin {
                     content = content
                         .replaceAll("](" + encodeURI(oldRootdir), "](" + encodeURI(newRootDir))
                         .replaceAll("[" + oldRootdir, "[" + newRootDir);
-                    this.app.vault.modify(file, content);
+                    void this.app.vault.modify(file, content);
                 }
             }));
             // Some file has been modified
-            this.app.vault.on('modify', (file) => __awaiter(this, void 0, void 0, function* () {
+            this.app.vault.on("modify", (file) => __awaiter(this, void 0, void 0, function* () {
                 var _f;
                 if (!this.newfMoveReq)
                     return;
@@ -21226,7 +21323,7 @@ class LocalImagesPlugin extends obsidian.Plugin {
                     return;
                 }
                 else {
-                    if (this.settings.processAll) {
+                    if (this.settings.processAll && !this.isProcessingTimer) {
                         if (!this.noteModified.includes(file)) {
                             this.noteModified.push(file);
                         }
@@ -21235,7 +21332,14 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 }
             }));
             this.app.workspace.on("editor-paste", (evt, editor, info) => {
-                this.onPasteFunc(evt, editor, info);
+                if (evt.defaultPrevented)
+                    return;
+                void this.onPasteFunc(evt, editor, info);
+            });
+            this.app.workspace.on("editor-drop", (evt, editor, info) => {
+                if (evt.defaultPrevented)
+                    return;
+                void this.onPasteFunc(evt, editor, info);
             });
             this.setupQueueInterval();
             this.addSettingTab(new SettingTab(this.app, this));
@@ -21253,33 +21357,269 @@ class LocalImagesPlugin extends obsidian.Plugin {
             this.registerInterval(this.intervalId);
         }
     }
+    Notify(message) {
+        showBalloon(message, this.settings.showNotifications);
+    }
     getCurrentNote() {
+        var _a, _b;
         try {
-            const noteFile = app.workspace.activeEditor.file;
-            return noteFile;
+            const leaf = this.app.workspace.activeLeaf;
+            if (leaf === null || leaf === void 0 ? void 0 : leaf.view) {
+                try {
+                    const vtype = leaf.view.getViewType
+                        ? leaf.view.getViewType()
+                        : leaf.view.type;
+                    if (vtype === "canvas" && ((_a = leaf.view.canvas) === null || _a === void 0 ? void 0 : _a.file)) {
+                        return leaf.view.canvas.file;
+                    }
+                }
+                catch (e) {
+                    logError(e);
+                }
+                if (leaf.view.file) {
+                    return leaf.view.file;
+                }
+            }
+            if ((_b = this.app.workspace.activeEditor) === null || _b === void 0 ? void 0 : _b.file) {
+                return this.app.workspace.activeEditor.file;
+            }
+            const activeFile = this.app.workspace.getActiveFile();
+            if (activeFile) {
+                return activeFile;
+            }
         }
         catch (e) {
-            showBalloon("Cannot get current note! ", this.settings.showNotifications);
+            logError(e);
+            this.Notify(translate("Cannot get current note! "));
         }
         return null;
+    }
+    collectBasenamesFromContent(content) {
+        const basenames = [];
+        const seen = new Set();
+        const patterns = [...MD_SEARCH_PATTERN, CANVAS_BARE_URL_PATTERN];
+        for (const regex of patterns) {
+            regex.lastIndex = 0;
+            const matches = content.matchAll(regex);
+            for (const match of matches) {
+                try {
+                    const parsed = MarkdownLinkParser(match);
+                    if (parsed && parsed.link) {
+                        const b = path.basename(parsed.link);
+                        if (b && !seen.has(b)) {
+                            seen.add(b);
+                            basenames.push(b);
+                        }
+                    }
+                }
+                catch (e) {
+                    logError(e);
+                }
+            }
+        }
+        // Also extract bare filenames (not URLs) that look like attachments from JSON
+        try {
+            const re = /"([^"]+\.(?:png|jpe?g|gif|webp|svg|bmp|tiff?|ico|avif|pdf|mp3|mp4|m4a|ogg|wav|webm|mov|docx?|xlsx?|pptx?|zip|7z|txt|md))"/gi;
+            let m;
+            while ((m = re.exec(content)) !== null) {
+                let fname = m[1];
+                if (fname.startsWith("http://") || fname.startsWith("https://"))
+                    continue;
+                fname = fname.replace(/^app:\/\/local\//, "").replace(/^app:\/\//, "");
+                fname = path.basename(fname);
+                if (fname && !seen.has(fname)) {
+                    seen.add(fname);
+                    basenames.push(fname);
+                }
+            }
+        }
+        catch (e) {
+            logError(e);
+        }
+        return basenames;
+    }
+    normalizeRemoteUrl(link) {
+        const value = String(link !== null && link !== void 0 ? link : "").trim();
+        try {
+            //URL parser normalizes default ports (:443, :80), encoding, etc.
+            return new URL(value).href;
+        }
+        catch (e) {
+            try {
+                return decodeURI(value);
+            }
+            catch (_e2) {
+                return value;
+            }
+        }
+    }
+    //frontmatter 'source' is used as the second referer when downloading
+    noteSource(file, fmPart) {
+        var _a;
+        let source = "";
+        const cachedFm = (_a = this.app.metadataCache.getFileCache(file)) === null || _a === void 0 ? void 0 : _a.frontmatter;
+        if (cachedFm) {
+            for (const key of Object.keys(cachedFm)) {
+                if (key.toLowerCase() === "source" &&
+                    typeof cachedFm[key] === "string") {
+                    source = String(cachedFm[key]).trim();
+                    break;
+                }
+            }
+        }
+        if (!source) {
+            source = getFrontmatterSource(fmPart);
+        }
+        return source;
+    }
+    //issue #125: download only the image the user right-clicked, keep the rest of the note untouched
+    downloadSingleImage(file, targetUrl) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (file == null) {
+                return;
+            }
+            try {
+                const content = yield this.app.vault.cachedRead(file);
+                if (content.length == 0) {
+                    return;
+                }
+                const [fmPart, bodyPart] = splitFrontmatter(content);
+                const source = this.noteSource(file, fmPart);
+                const processor = imageTagProcessor(this, file, this.settings, false, source);
+                const target = this.normalizeRemoteUrl(targetUrl);
+                const onlyTarget = (replPattern) => {
+                    var _a, _b;
+                    const linkMatch = this.normalizeRemoteUrl(String((_a = replPattern.link) !== null && _a !== void 0 ? _a : "")) === target;
+                    const innerMatch = this.normalizeRemoteUrl(String((_b = replPattern.innerLink) !== null && _b !== void 0 ? _b : "")) === target;
+                    if (!linkMatch && !innerMatch) {
+                        return replPattern.replp;
+                    }
+                    return processor(replPattern);
+                };
+                let newFm = fmPart;
+                let failed = false;
+                if (this.settings.processFrontmatter) {
+                    const fmFixed = yield replaceAsync(fmPart, FRONTMATTER_DOWNLOAD_PATTERN, onlyTarget);
+                    newFm = fmFixed[0];
+                    failed = failed || fmFixed[1];
+                }
+                const bodyFixed = yield replaceAsync(bodyPart, MD_SEARCH_PATTERN, onlyTarget);
+                failed = failed || bodyFixed[1];
+                const newContent = newFm + bodyFixed[0];
+                if (newContent !== content) {
+                    yield this.app.vault.modify(file, newContent);
+                    this.Notify(translate("Image downloaded and linked in '{p}'.", [file.path]));
+                }
+                else if (!failed) {
+                    this.Notify(translate("Remote image not found in '{p}' or it is already local.", [file.path]));
+                }
+            }
+            catch (e) {
+                logError("Single image download failed: " + String(e), false);
+                this.Notify(translate("Single image download failed: {p}", [e.message]));
+            }
+        });
     }
     processPage(file, defaultdir = false) {
         return __awaiter(this, void 0, void 0, function* () {
             if (file == null) {
                 return null;
             }
-            const content = yield this.app.vault.cachedRead(file);
+            if (this.processingFiles.has(file.path)) {
+                return null;
+            }
+            this.processingFiles.add(file.path);
+            try {
+                return yield this.processPageInner(file, defaultdir);
+            }
+            finally {
+                this.processingFiles.delete(file.path);
+            }
+        });
+    }
+    processPageInner(file, defaultdir = false) {
+        var _a, _b;
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.settings.processCanvas && this.ExemplaryOfCANVAS(file.path)) {
+                const content = yield this.app.vault.cachedRead(file);
+                if (content.length == 0) {
+                    return null;
+                }
+                const processor = imageTagProcessor(this, file, this.settings, defaultdir, "markdown");
+                const fixed = yield replaceAsync(content, MD_SEARCH_PATTERN, processor);
+                if (fixed[0] === content) {
+                    fixed = yield replaceAsync(content, CANVAS_BARE_URL_PATTERN, processor);
+                }
+                if (fixed[0] !== content) {
+                    yield this.app.vault.modify(file, fixed[0]);
+                    this.Notify(translate("Image downloaded and linked in '{p}'.", [file.path]));
+                    return fixed[0];
+                }
+                return content;
+            }
+            let content = yield this.app.vault.cachedRead(file);
             if (content.length == 0) {
                 return null;
             }
-            const fixedContent = yield replaceAsync(content, MD_SEARCH_PATTERN, imageTagProcessor(this, file, this.settings, defaultdir));
+            let [fmPart, bodyPart] = splitFrontmatter(content);
+            //convert HTML to Markdown line-by-line (frontmatter untouched, markdown preserved)
+            if (this.settings.convertHtmlToMd) {
+                const converted = convertHtmlLines(bodyPart);
+                if (converted !== bodyPart) {
+                    content = fmPart + converted;
+                    yield this.app.vault.modify(file, content);
+                    this.Notify(translate("Note was converted from HTML to Markdown."));
+                    bodyPart = converted;
+                }
+            }
+            //extract inline SVG blocks and save as .svg files
+            const svgResult = extractSvgBlocks(bodyPart);
+            if (svgResult.svgs.length > 0) {
+                let svgText = svgResult.text;
+                for (let i = 0; i < svgResult.svgs.length; i++) {
+                    const svgContent = svgResult.svgs[i];
+                    const svgName = `svg_${Date.now()}_${i}.svg`;
+                    const mediaDir = yield getMDir(this.app, file, this.settings, defaultdir);
+                    const svgPath = pathJoin([mediaDir, svgName]);
+                    yield this.ensureFolderExists(mediaDir);
+                    yield this.app.vault.adapter.writeBinary(svgPath, new TextEncoder().encode(svgContent).buffer);
+                    svgText = svgText.replace(`\x00SVG_PLACEHOLDER_${i}\x00`, `![[${svgPath}]]`);
+                }
+                bodyPart = svgText;
+                content = fmPart + bodyPart;
+                yield this.app.vault.modify(file, content);
+            }
+            const source = this.noteSource(file, fmPart);
+            const processor = imageTagProcessor(this, file, this.settings, defaultdir, source);
+            //progress notification: update count as each attachment downloads
+            const progressNotice = new obsidian.Notice(translate("Downloading attachments..."), 0);
+            let doneCount = 0;
+            const wrappedProcessor = (replPattern) => __awaiter(this, void 0, void 0, function* () {
+                const result = yield processor(replPattern);
+                doneCount++;
+                progressNotice.setMessage(APP_TITLE + "\n" + translate("Downloading") + ": " + doneCount);
+                return result;
+            });
+            //the frontmatter is processed first: a bare url match inside the body must not touch the yaml header
+            const fmFixed = this.settings.processFrontmatter
+                ? yield replaceAsync(fmPart, FRONTMATTER_DOWNLOAD_PATTERN, wrappedProcessor)
+                : [fmPart, false, []];
+            const bodyFixed = yield replaceAsync(bodyPart, MD_SEARCH_PATTERN, wrappedProcessor);
+            progressNotice.hide();
+            const fixedContent = [
+                fmFixed[0] + bodyFixed[0],
+                fmFixed[1] || bodyFixed[1],
+                [...fmFixed[2], ...bodyFixed[2]],
+                [...((_a = fmFixed[3]) !== null && _a !== void 0 ? _a : []), ...((_b = bodyFixed[3]) !== null && _b !== void 0 ? _b : [])],
+            ];
+            const failedCount = fixedContent[3].length;
             if (content != fixedContent[0] && fixedContent[1] === false) {
                 this.modifiedQueue.remove(file);
                 yield this.app.vault.modify(file, fixedContent[0]);
                 fixedContent[2].forEach((element) => {
                     this.newfCreatedByDownloader.push(element);
                 });
-                showBalloon(`Attachments for "${file.path}" were processed.`, this.settings.showNotifications);
+                this.Notify(translate("Attachments for '{p}' were processed.", [file.path]));
             }
             else if (content != fixedContent[0] && fixedContent[1] === true) {
                 this.modifiedQueue.remove(file);
@@ -21287,13 +21627,10 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 fixedContent[2].forEach((element) => {
                     this.newfCreatedByDownloader.push(element);
                 });
-                showBalloon(`WARNING!\r\nAttachments for "${file.path}" were processed, but some attachments were not downloaded/replaced...`, this.settings.showNotifications);
+                this.Notify(translate("{p} attachment(s) could not be downloaded. Try adding a referer in frontmatter 'source' field.", [String(failedCount)]) +
+                    "\n" + file.path);
             }
-            else {
-                if (this.settings.showNotifications) {
-                    showBalloon(`Page "${file.path}" has been processed, but nothing was changed.`, this.settings.showNotifications);
-                }
-            }
+            else ;
         });
     }
     onPasteFunc(evt = undefined, editor = undefined, info = undefined) {
@@ -21305,23 +21642,48 @@ class LocalImagesPlugin extends obsidian.Plugin {
             if (!this.settings.realTimeUpdate) {
                 return;
             }
+            //drag events carry data in dataTransfer, not clipboardData;
+            //file drops are handled natively by Obsidian — nothing to process here
+            if (!evt.clipboardData) {
+                return;
+            }
             try {
                 const activeFile = this.getCurrentNote();
-                const fItems = evt.clipboardData.files;
-                const tItems = evt.clipboardData.items;
-                if (fItems.length != 0 || this.ThePathExcluded(String((_a = activeFile.parent) === null || _a === void 0 ? void 0 : _a.path))) {
+                if (!activeFile) {
                     return;
                 }
-                for (const key in tItems) {
-                    // Check if it was a text/html
-                    if (tItems[key].kind == "string") {
+                const fItems = evt.clipboardData.files;
+                const tItems = evt.clipboardData.items;
+                //skip if clipboard contains ANY non-text content (files, images, etc.)
+                //Obsidian handles all file pastes natively — plugin only processes
+                //pure text/html pastes containing media URLs
+                const clipTypes = Array.from(evt.clipboardData.types);
+                const hasNonText = clipTypes.some((t) => t !== "text/plain" && t !== "text/html");
+                if (fItems.length != 0 || hasNonText) {
+                    return;
+                }
+                if (this.ThePathExcluded(String((_a = activeFile.parent) === null || _a === void 0 ? void 0 : _a.path))) {
+                    return;
+                }
+                //also check individual items for file kind
+                for (const item of Array.from(tItems)) {
+                    if (item.kind === "file") {
+                        return;
+                    }
+                }
+                //second pass: process string items (text/html with media links)
+                for (const item of Array.from(tItems)) {
+                    if (item.kind == "string") {
                         if (this.settings.realTimeUpdate) {
-                            const cont = obsidian.htmlToMarkdown(evt.clipboardData.getData("text/html")) +
-                                obsidian.htmlToMarkdown(evt.clipboardData.getData("text"));
+                            //check patterns in RAW text (what will be in the note),
+                            //not in htmlToMarkdown-converted text — otherwise HTML img tags
+                            //trigger 'processing...' but processPage finds nothing to do
+                            const rawCont = evt.clipboardData.getData("text/html") +
+                                evt.clipboardData.getData("text");
                             for (const reg_p of MD_SEARCH_PATTERN) {
-                                if (reg_p.test(cont)) {
-                                    logError("content: " + cont);
-                                    showBalloon("Media links were found, processing...", this.settings.showNotifications);
+                                if (reg_p.test(rawCont)) {
+                                    logError("content: " + rawCont);
+                                    this.Notify(translate("Media links were found, processing..."));
                                     this.enqueueActivePage(activeFile);
                                     this.setupQueueInterval();
                                     break;
@@ -21333,7 +21695,7 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 }
             }
             catch (e) {
-                showBalloon(`Please select a note or click inside selected note in canvas.`, this.settings.showNotifications);
+                logError("onPasteFunc: " + String(e), false);
                 return;
             }
         });
@@ -21342,15 +21704,15 @@ class LocalImagesPlugin extends obsidian.Plugin {
         return __awaiter(this, void 0, void 0, function* () {
             if (!file ||
                 !(file instanceof obsidian.TFile) ||
-                !(this.settings.processCreated) ||
+                !this.settings.processCreated ||
                 !this.ExemplaryOfMD(file.path))
                 return;
             const timeGapMs = Math.abs(Date.now() - file.stat.ctime);
-            if (timeGapMs > 1000)
+            if (timeGapMs > TIME_DIFF)
                 return;
             logError("func onMdCreateFunc: " + file.path);
             logError(file, true);
-            var cont = yield this.app.vault.cachedRead(file);
+            const cont = yield this.app.vault.cachedRead(file);
             logError(cont);
             this.enqueueActivePage(file);
             this.setupQueueInterval();
@@ -21363,12 +21725,12 @@ class LocalImagesPlugin extends obsidian.Plugin {
                 !(file instanceof obsidian.TFile) ||
                 this.ExemplaryOfMD(file.path) ||
                 this.ExemplaryOfCANVAS(file.path) ||
-                !(this.settings.processAll))
+                !this.settings.processAll)
                 return;
             if (!file.stat.ctime)
                 return;
             const timeGapMs = Math.abs(Date.now() - file.stat.mtime);
-            if (timeGapMs > 1000)
+            if (timeGapMs > TIME_DIFF)
                 return;
             this.newfCreated.push(file.path);
             this.newfMoveReq = true;
@@ -21379,19 +21741,28 @@ class LocalImagesPlugin extends obsidian.Plugin {
     ExemplaryOfMD(pat) {
         var _a, _b;
         const includeRegex = new RegExp(this.settings.includepattern, "i");
-        return (((_b = (_a = pat.match(includeRegex)) === null || _a === void 0 ? void 0 : _a.groups) === null || _b === void 0 ? void 0 : _b.md) != undefined);
+        return ((_b = (_a = pat.match(includeRegex)) === null || _a === void 0 ? void 0 : _a.groups) === null || _b === void 0 ? void 0 : _b.md) != undefined;
     }
     ExemplaryOfCANVAS(pat) {
         var _a, _b;
         const includeRegex = new RegExp(this.settings.includepattern, "i");
-        return (((_b = (_a = pat.match(includeRegex)) === null || _a === void 0 ? void 0 : _a.groups) === null || _b === void 0 ? void 0 : _b.canvas) != undefined);
+        return ((_b = (_a = pat.match(includeRegex)) === null || _a === void 0 ? void 0 : _a.groups) === null || _b === void 0 ? void 0 : _b.canvas) != undefined;
     }
     ThePathExcluded(pat) {
         const includeRegex = new RegExp(this.settings.ExcludedFoldersListRegexp, "i");
         logError(pat.match(includeRegex));
-        // if (pat.match(includeRegex) != null && trimAny(this.settings.ExcludedFoldersList, [" "]).length != 0){
-        //    showBalloon("The path " + pat + " is excluded in your settings. ", true)}
-        return (pat.match(includeRegex) != null && trimAny(this.settings.ExcludedFoldersList, [" "]).length != 0);
+        return (pat.match(includeRegex) != null &&
+            trimAny(this.settings.ExcludedFoldersList, [" "]).length != 0);
+    }
+    onRet() {
+        logError("onret");
+        logError("noteModified");
+        this.newfCreated = [];
+        this.newfCreatedByDownloader = [];
+        this.noteModified = [];
+        this.newfMoveReq = false;
+        window.clearInterval(this.newfProcInt);
+        this.newfProcInt = 0;
     }
     setupNewMdFilesProcInterval() {
         logError("func setupNewFilesProcInterval: \r\n");
@@ -21406,17 +21777,61 @@ class LocalImagesPlugin extends obsidian.Plugin {
     }
     // ------------  Load / Save settings -----------------
     onunload() {
-        return __awaiter(this, void 0, void 0, function* () {
-            this.app.workspace.off("editor-drop", null);
-            this.app.workspace.off("editor-paste", null);
-            this.app.workspace.off('file-menu', null);
-            //this.app.vault.off("create",  null)
-            logError(" unloaded.");
-        });
+        this.isLoaded = false;
+        // Official Plugin.removeCommand API (Obsidian 1.7.2+)
+        const cmdIds = [
+            "download-images", "download-images-def",
+            "set-title-as-name", "download-images-all",
+            "convert-selection-to-URI", "convert-selection-to-md",
+            "remove-orphans-from-obsidian-folder",
+            "remove-orphans-from-plugin-folder",
+        ];
+        for (const id of cmdIds) {
+            try {
+                this.removeCommand(id);
+            }
+            catch (_) { }
+        }
+        try {
+            if (this.ribbonIconEl) {
+                this.ribbonIconEl.remove();
+                this.ribbonIconEl = null;
+            }
+            if (this.origMenuShow) {
+                obsidian.Menu.prototype.showAtMouseEvent = this.origMenuShow;
+                this.origMenuShow = null;
+            }
+            if (this.intervalId) {
+                window.clearInterval(this.intervalId);
+                this.intervalId = 0;
+            }
+            if (this.newfProcInt) {
+                window.clearInterval(this.newfProcInt);
+                this.newfProcInt = 0;
+            }
+        }
+        catch (e) {
+            // cleanup must not throw
+        }
+        this.noteModified = [];
+        this.newfCreated = [];
+        this.newfCreatedByDownloader = [];
+        logError(" unloaded.");
     }
     loadSettings() {
         return __awaiter(this, void 0, void 0, function* () {
-            this.settings = Object.assign({}, DEFAULT_SETTINGS, yield this.loadData());
+            const data = yield this.loadData();
+            this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+            if (data &&
+                typeof data.FileNameTemplate !== "string" &&
+                typeof data.useMD5ForNewAtt === "boolean") {
+                this.settings.FileNameTemplate = data.useMD5ForNewAtt
+                    ? "${md5}_MD5"
+                    : "${originalname}";
+            }
+            if ("useMD5ForNewAtt" in this.settings) {
+                delete this.settings.useMD5ForNewAtt;
+            }
             this.setupQueueInterval();
         });
     }
