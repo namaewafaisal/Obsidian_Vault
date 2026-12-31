@@ -174,66 +174,66 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 
 # Plavio
 
-| Provider | Content Type | Resolution | Other Details | Rating |
-|---|---|---|---|---|
-| 4KHDHub | General | Up to 4K | Multi-language | |
-| 4KMirror | General | Up to 4K | Hindi, English | |
-| Castle | General | 720p | Multi-language | |
-| Cinejoy | General | FHD | Multi-language | |
-| Cinezo | General | FHD | | |
-| Codestream | General | Up to 4K | Hindi, English | |
-| Dexter | General | Up to 4K | | |
-| FrameXTV | General | Up to 4K | English, Hindi | |
-| HDHub4u | General | Up to 4K | Hindi, English | |
-| Hyde | General | Up to 4K | Multi-language | |
-| KmMovies | General | Up to 4K | Hindi, English | |
-| Mapple | General | Up to 4K | | |
-| MovieBox | General | FHD | Fast, Multi-dub | |
-| Movies4u | General | Up to 4K | | |
-| MoviesBazar | General | FHD | Multi-language, Movies only | |
-| MoviesCounter | General | Up to 4K | | |
-| MoviesDrive | General | Up to 4K | Hindi, English | |
-| MoviesHunt | General | Up to 4K | Multi-language | |
-| Movy | General | Up to 4K | Multi-language | |
-| MultiMovies | General | Up to 4K | Multi-language | |
-| NetMirror | General | FHD | Multi-language | |
-| Nxsha | General | FHD | | |
-| PikaShow | General | Up to 4K | | |
-| RiveStream | General | Up to 4K | | |
-| SoraStream | General | 4K, FHD | Dev's Favorite | |
-| SpaceDom | General | 720p | HLS | |
-| VegaMovies | General | Up to 4K | Hindi, English | |
-| VidBolt | General | 720p | | |
-| VidFast | General | FHD | HLS | |
-| Vidlink | General | FHD | | |
-| Vidrock | General | FHD | HLS | |
-| WorldFree4u | General | Up to 4K | Hindi, English | |
-| Zeefliz4k | General | Up to 4K | Hindi, English | |
-| CineCalidad | Regional | 720p | Latino | |
-| CineVood | Regional | Up to 4K | Hindi, Multi-dub | |
-| Einthusan | Regional | 480p | Regional, Movies only | |
-| FilmyCab | Regional | Up to 4K | Hindi, English, Movies only | |
-| HackStore | Regional | 720p | Latino | |
-| HDHindi | Regional | Up to FHD | Hindi, English | |
-| HDMovie4 | Regional | FHD | Hindi, English | |
-| HindMovie | Regional | Up to 4K | Hindi | |
-| Kinara | Regional | Up to FHD | Polish | |
-| LaMovie | Regional | 720p | Latino | |
-| MalluMV | Regional | 2160p | Tamil, Malayalam, Multi-dub | |
-| MaxVOD | Regional | 720p | Polish | |
-| MoviesMod | Regional | FHD | Hindi, English | |
-| Mp4Moviez | Regional | 544p | Hindi, Movies only | |
-| Obejrz yj | Regional | FHD | Polish | |
-| OndaSpanish | Regional | 720p | Latino | |
-| Play4u | Regional | Up to FHD | Multi-language | |
-| Punkflix | Regional | Up to 4K | Hindi, English | |
-| RogMovies | Regional | Up to 4K | Hindi, English | |
-| TamilBlasters | Regional | 720p | Tamil, Multi-dub | |
-| Way2Movies | Regional | — | Hindi, English, HLS | |
-| AniKage | Anime | FHD | Multi-language | |
-| KissKH | Anime | 720p | Asian drama, English subs | |
-| Miruro | Anime | — | | |
-| ToonWorld4All | Anime | FHD | Anime, Multi-dub | |
+| Provider      | Content Type | Resolution | Other Details               | Rating |
+| ------------- | ------------ | ---------- | --------------------------- | ------ |
+| 4KHDHub       | General      | Up to 4K   | Multi-language              | Y      |
+| 4KMirror      | General      | Up to 4K   | Hindi, English              | Y      |
+| Castle        | General      | 720p       | Multi-language              |        |
+| Cinejoy       | General      | FHD        | Multi-language              | Y      |
+| Cinezo        | General      | FHD        |                             |        |
+| Codestream    | General      | Up to 4K   | Hindi, English              |        |
+| Dexter        | General      | Up to 4K   |                             |        |
+| FrameXTV      | General      | Up to 4K   | English, Hindi              |        |
+| HDHub4u       | General      | Up to 4K   | Hindi, English              |        |
+| Hyde          | General      | Up to 4K   | Multi-language              |        |
+| KmMovies      | General      | Up to 4K   | Hindi, English              |        |
+| Mapple        | General      | Up to 4K   |                             |        |
+| MovieBox      | General      | FHD        | Fast, Multi-dub             |        |
+| Movies4u      | General      | Up to 4K   |                             |        |
+| MoviesBazar   | General      | FHD        | Multi-language, Movies only |        |
+| MoviesCounter | General      | Up to 4K   |                             |        |
+| MoviesDrive   | General      | Up to 4K   | Hindi, English              |        |
+| MoviesHunt    | General      | Up to 4K   | Multi-language              |        |
+| Movy          | General      | Up to 4K   | Multi-language              |        |
+| MultiMovies   | General      | Up to 4K   | Multi-language              |        |
+| NetMirror     | General      | FHD        | Multi-language              | Y      |
+| Nxsha         | General      | FHD        |                             |        |
+| PikaShow      | General      | Up to 4K   |                             |        |
+| RiveStream    | General      | Up to 4K   |                             |        |
+| SoraStream    | General      | 4K, FHD    | Dev's Favorite              | Y      |
+| SpaceDom      | General      | 720p       | HLS                         |        |
+| VegaMovies    | General      | Up to 4K   | Hindi, English              |        |
+| VidBolt       | General      | 720p       |                             |        |
+| VidFast       | General      | FHD        | HLS                         |        |
+| Vidlink       | General      | FHD        |                             |        |
+| Vidrock       | General      | FHD        | HLS                         |        |
+| WorldFree4u   | General      | Up to 4K   | Hindi, English              |        |
+| Zeefliz4k     | General      | Up to 4K   | Hindi, English              |        |
+| CineCalidad   | Regional     | 720p       | Latino                      |        |
+| CineVood      | Regional     | Up to 4K   | Hindi, Multi-dub            |        |
+| Einthusan     | Regional     | 480p       | Regional, Movies only       | Y      |
+| FilmyCab      | Regional     | Up to 4K   | Hindi, English, Movies only |        |
+| HackStore     | Regional     | 720p       | Latino                      |        |
+| HDHindi       | Regional     | Up to FHD  | Hindi, English              |        |
+| HDMovie4      | Regional     | FHD        | Hindi, English              |        |
+| HindMovie     | Regional     | Up to 4K   | Hindi                       |        |
+| Kinara        | Regional     | Up to FHD  | Polish                      |        |
+| LaMovie       | Regional     | 720p       | Latino                      |        |
+| MalluMV       | Regional     | 2160p      | Tamil, Malayalam, Multi-dub | Y      |
+| MaxVOD        | Regional     | 720p       | Polish                      |        |
+| MoviesMod     | Regional     | FHD        | Hindi, English              |        |
+| Mp4Moviez     | Regional     | 544p       | Hindi, Movies only          |        |
+| Obejrz yj     | Regional     | FHD        | Polish                      |        |
+| OndaSpanish   | Regional     | 720p       | Latino                      |        |
+| Play4u        | Regional     | Up to FHD  | Multi-language              |        |
+| Punkflix      | Regional     | Up to 4K   | Hindi, English              |        |
+| RogMovies     | Regional     | Up to 4K   | Hindi, English              |        |
+| TamilBlasters | Regional     | 720p       | Tamil, Multi-dub            | Y      |
+| Way2Movies    | Regional     | —          | Hindi, English, HLS         |        |
+| AniKage       | Anime        | FHD        | Multi-language              |        |
+| KissKH        | Anime        | 720p       | Asian drama, English subs   |        |
+| Miruro        | Anime        | —          |                             | Y      |
+| ToonWorld4All | Anime        | FHD        | Anime, Multi-dub            | Y      |
 
 # CNC-Bridge
 
