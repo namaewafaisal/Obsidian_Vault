@@ -18,4 +18,4 @@ torrentio
 torrentsdb
 https://acuanime.pages.dev/configure
 https://acu.acuanime.workers.dev/manifest.json
-anilab
+https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
