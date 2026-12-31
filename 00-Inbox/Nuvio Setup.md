@@ -19,3 +19,130 @@ torrentsdb
 https://acuanime.pages.dev/configure
 https://acu.acuanime.workers.dev/manifest.json
 https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
+
+
+| SI No | Provider                | Rating | Repeated | Addons Available                | Addons to Enable |
+| ----: | ----------------------- | :----: | -------: | ------------------------------- | ---------------- |
+|     1 | 4KHDHub                 |        |        2 | CNC Bridge, PlavioHD            |                  |
+|     2 | HDHub4u                 |        |        2 | CNC Bridge, PlavioHD            |                  |
+|     3 | KissKH                  |        |        2 | PenguPlay, PlavioHD             |                  |
+|     4 | MovieBox                |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|     5 | VegaMovies              |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|     6 | Ani.pm                  |        |        2 | CNC Bridge, PenguPlay           |                  |
+|     7 | Anikoto                 |        |        2 | CNC Bridge, PenguPlay           |                  |
+|     8 | Cinejoy                 |        |        2 | CNC Bridge, PlavioHD            |                  |
+|     9 | LaMovie                 |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    10 | Miruro                  |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    11 | Movies4u                |        |        2 | CNC Bridge, PlavioHD            |                  |
+|    12 | MoviesDrive             |        |        2 | CNC Bridge, PlavioHD            |                  |
+|    13 | Obejrz yj               |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    14 | RogMovies               |        |        2 | CNC Bridge, PlavioHD            |                  |
+|    15 | ToonWorld4All           |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    16 | VidLink                 |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    17 | VidRock                 |        |        2 | CNC Bridge, PenguPlay, PlavioHD |                  |
+|    18 | 4K1080pWide-Library     |        |        1 | PenguPlay                       |                  |
+|    19 | 4KMoviesSeries          |        |        1 | PenguPlay                       |                  |
+|    20 | 4K1080pMP4              |        |        1 | PenguPlay                       |                  |
+|    21 | 4K1080pRegional         |        |        1 | PenguPlay                       |                  |
+|    22 | 4K1080pMainstream       |        |        1 | PenguPlay                       |                  |
+|    23 | 1080pFastRegional       |        |        1 | PenguPlay                       |                  |
+|    24 | 1080pVery FastRegional  |        |        1 | PenguPlay                       |                  |
+|    25 | 1080pClassicsMainstream |        |        1 | PenguPlay                       |                  |
+|    26 | 4KMainstreamClassics    |        |        1 | PenguPlay                       |                  |
+|    27 | 4K1080pHindi            |        |        1 | PenguPlay                       |                  |
+|    28 | 4KHLS1080p              |        |        1 | PenguPlay                       |                  |
+|    29 | 4KHLSMulti-Audio        |        |        1 | PenguPlay                       |                  |
+|    30 | 720pLatinoHLS           |        |        1 | PenguPlay                       |                  |
+|    31 | 4KHDHub                 |        |        2 | CNC Bridge, PlavioHD            |                  |
+|    32 | 4KMirror                |        |        1 | PlavioHD                        |                  |
+|    33 | Arctic                  |        |        1 | CNC Bridge                      |                  |
+|    34 | Anifam                  |        |        1 | CNC Bridge                      |                  |
+|    35 | AniGato                 |        |        1 | CNC Bridge                      |                  |
+|    36 | AniKage                 |        |        1 | PlavioHD                        |                  |
+|    37 | Anikura                 |        |        1 | CNC Bridge                      |                  |
+|    38 | ANIMEGG                 |        |        1 | CNC Bridge                      |                  |
+|    39 | AnimeSalt               |        |        1 | CNC Bridge                      |                  |
+|    40 | Animetsu                |        |        1 | CNC Bridge                      |                  |
+|    41 | AnimeUnity              |        |        1 | CNC Bridge                      |                  |
+|    42 | AnimeX                  |        |        1 | CNC Bridge                      |                  |
+|    43 | AniXo                   |        |        1 | CNC Bridge                      |                  |
+|    44 | AniZone                 |        |        1 | CNC Bridge                      |                  |
+|    45 | BollyFlix               |        |        1 | CNC Bridge                      |                  |
+|    46 | Castle                  |        |        1 | PlavioHD                        |                  |
+|    47 | CineCalidad             |        |        1 | PlavioHD                        |                  |
+|    48 | CineStream              |        |        1 | CNC Bridge                      |                  |
+|    49 | CineVood                |        |        1 | PlavioHD                        |                  |
+|    50 | Cinezo                  |        |        1 | PlavioHD                        |                  |
+|    51 | Clown IPTV              |        |        1 | CNC Bridge                      |                  |
+|    52 | Codestream              |        |        1 | PlavioHD                        |                  |
+|    53 | DesiSerials             |        |        1 | CNC Bridge                      |                  |
+|    54 | Dexter                  |        |        1 | PlavioHD                        |                  |
+|    55 | Disney                  |        |        1 | CNC Bridge                      |                  |
+|    56 | Dudefilms               |        |        1 | CNC Bridge                      |                  |
+|    57 | Einthusan               |        |        1 | PlavioHD                        |                  |
+|    58 | FilmyCab                |        |        1 | PlavioHD                        |                  |
+|    59 | Flicx                   |        |        1 | CNC Bridge                      |                  |
+|    60 | FlyStream               |        |        1 | CNC Bridge                      |                  |
+|    61 | FrameXTV                |        |        1 | PlavioHD                        |                  |
+|    62 | Gotaku                  |        |        1 | CNC Bridge                      |                  |
+|    63 | HackStore               |        |        1 | PlavioHD                        |                  |
+|    64 | HDHindi                 |        |        1 | PlavioHD                        |                  |
+|    65 | HDMovie4                |        |        1 | PlavioHD                        |                  |
+|    66 | HindMovie               |        |        1 | PlavioHD                        |                  |
+|    67 | Hotstar                 |        |        1 | CNC Bridge                      |                  |
+|    68 | Hyde                    |        |        1 | PlavioHD                        |                  |
+|    69 | IPTV-Org (all)          |        |        1 | CNC Bridge                      |                  |
+|    70 | IStreamFlare            |        |        1 | CNC Bridge                      |                  |
+|    71 | KickAssAnime            |        |        1 | CNC Bridge                      |                  |
+|    72 | Kinara                  |        |        1 | PlavioHD                        |                  |
+|    73 | KmMovies                |        |        1 | PlavioHD                        |                  |
+|    74 | KoToTV                  |        |        1 | CNC Bridge                      |                  |
+|    75 | MalluMV                 |        |        1 | PlavioHD                        |                  |
+|    76 | Mapple                  |        |        1 | PlavioHD                        |                  |
+|    77 | Marvel                  |        |        1 | CNC Bridge                      |                  |
+|    78 | MaxVOD                  |        |        1 | PlavioHD                        |                  |
+|    79 | Moflix                  |        |        1 | CNC Bridge                      |                  |
+|    80 | MovieBoxIN              |        |        1 | CNC Bridge                      |                  |
+|    81 | MoviesBazar             |        |        1 | PlavioHD                        |                  |
+|    82 | MoviesCounter           |        |        1 | PlavioHD                        |                  |
+|    83 | MoviesHunt              |        |        1 | PlavioHD                        |                  |
+|    84 | MoviesMod               |        |        1 | PlavioHD                        |                  |
+|    85 | Movy                    |        |        1 | PlavioHD                        |                  |
+|    86 | Mp4Moviez               |        |        1 | PlavioHD                        |                  |
+|    87 | MultiMovies             |        |        1 | PlavioHD                        |                  |
+|    88 | Netflix                 |        |        1 | CNC Bridge                      |                  |
+|    89 | NetMirror               |        |        1 | PlavioHD                        |                  |
+|    90 | Nxsha                   |        |        1 | PlavioHD                        |                  |
+|    91 | OndaSpanish             |        |        1 | PlavioHD                        |                  |
+|    92 | Peckle                  |        |        1 | CNC Bridge, PenguPlay           |                  |
+|    93 | PenguVOD                |        |        1 | PenguPlay                       |                  |
+|    94 | PikaShow                |        |        1 | PlavioHD                        |                  |
+|    95 | Pixar                   |        |        1 | CNC Bridge                      |                  |
+|    96 | Play4u                  |        |        1 | PlavioHD                        |                  |
+|    97 | Prime Video             |        |        1 | CNC Bridge                      |                  |
+|    98 | Punkflix                |        |        1 | PlavioHD                        |                  |
+|    99 | RiveStream              |        |        1 | PlavioHD                        |                  |
+|   100 | Rtally                  |        |        1 | CNC Bridge                      |                  |
+|   101 | Samehadaku              |        |        1 | CNC Bridge                      |                  |
+|   102 | SoloLatino              |        |        1 | CNC Bridge                      |                  |
+|   103 | SoraStream              |        |        1 | PlavioHD                        |                  |
+|   104 | SpaceDom                |        |        1 | PlavioHD                        |                  |
+|   105 | Star Wars               |        |        1 | CNC Bridge                      |                  |
+|   106 | StreamPlay              |        |        1 | CNC Bridge                      |                  |
+|   107 | StreamPlay-Anime        |        |        1 | CNC Bridge                      |                  |
+|   108 | TamilBlasters           |        |        1 | PlavioHD                        |                  |
+|   109 | TamilDhool              |        |        1 | CNC Bridge                      |                  |
+|   110 | TamilTvToons            |        |        1 | CNC Bridge                      |                  |
+|   111 | Toonix                  |        |        1 | CNC Bridge                      |                  |
+|   112 | VAPlayer                |        |        1 | CNC Bridge, PenguPlay           |                  |
+|   113 | VidBolt                 |        |        1 | PlavioHD                        |                  |
+|   114 | VidCore                 |        |        1 | CNC Bridge                      |                  |
+|   115 | VidFast                 |        |        1 | PlavioHD                        |                  |
+|   116 | Way2Movies              |        |        1 | PlavioHD                        |                  |
+|   117 | WCO                     |        |        1 | CNC Bridge                      |                  |
+|   118 | WorldFree4u             |        |        1 | PlavioHD                        |                  |
+|   119 | Xanime                  |        |        1 | CNC Bridge                      |                  |
+|   120 | Zeefliz4k               |        |        1 | PlavioHD                        |                  |
+|   121 | Moviesda                |        |        1 | External provider               |                  |
+|   122 | Pencari Movie           |        |        1 | External provider               |                  |
+|   123 | Acuanime                |        |        1 | External provider               |                  |
