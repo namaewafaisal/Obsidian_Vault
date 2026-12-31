@@ -242,3 +242,82 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 | ToonWorld4All | Anime | FHD | Anime, Multi-dub | |
 
 # CNC-Bridge
+
+| Provider | Content Type | Resolution | Other Details | Rating |
+|---|---|---|---|---|
+| BollyFlix | Movie, TV Series, Asian Drama, Anime | Up to 4K | Megix Repo, Movies and Series | |
+| IPTV-Org (all) | Live TV | — | German providers repository, Worldwide channels, English | |
+| CineStream | TV Series, Movie, Asian Drama, Anime, Torrent | — | Movies, Series, Anime, Asian Drama and Torrents | |
+| DesiSerials | TV Series | — | CNC Repo, All Languages, Hindi | |
+| TamilDhool | TV Series | — | CNC Repo, All Languages, Tamil | |
+| Rtally | Movie, TV Series, Anime, Anime Movie, Asian Drama | — | Movie and TV Series provider | |
+| Castle TV | Movie, TV Series | — | CNC Repo, All Languages, Tamil, VLC/MPV, Multi-audio | |
+| Clown IPTV | Live TV | — | CNC Repo, All Languages, English, 28K+ channels, HLS | |
+| TamilTvToons | Movie, TV Series, Anime, Asian Drama | — | Desi Repo, Hindi-dubbed, Tamil content | |
+| Animesalt | Anime, Anime Movie, Cartoon | — | Phisher Repo, Hindi | |
+| HiAnime | Anime, OVA | — | Phisher Repo, English | |
+| Donghuastream | Anime | — | Phisher Repo, Chinese, Contains SeaTV | |
+| AniZone | Anime | — | Phisher Repo, English, Multiple languages | |
+| Toonstream | Anime, Anime Movie, Cartoon, TV Series, Movie | — | Multi-language | |
+| IStreamFlare | Asian Drama, TV Series, Anime, Movie, Cartoon | — | Movies, Series, Anime | |
+| Animekhor | Anime, Anime Movie | — | Phisher Repo, Chinese, Donghuaward | |
+| MultiMovies | Movie, TV Series, Anime | — | Phisher Repo, Hindi, Indian multi-language HD provider | |
+| AniPm | Anime, Anime Movie, OVA | — | Phisher Repo, English, Watch Anime Online Free | |
+| Anilight | Anime, Anime Movie, OVA | — | Phisher Repo, English, Anime provider | |
+| Re:ANIME | Anime, Anime Movie, OVA | — | Phisher Repo, English | |
+| VegaMovies | TV Series, Movie, Asian Drama, Anime | — | CNC Repo, Bollywood, Hollywood, Dubbed content | |
+| Rogmovies | TV Series, Movie, Asian Drama, Anime | — | CNC Repo, Bollywood, Hollywood, Dubbed content | |
+| MovieBox | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| MovieBoxIN | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Regional homepage | |
+| Netflix | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Prime Video | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Hotstar | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Disney | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Marvel | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Star Wars | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Pixar | Movie, TV Series | — | CNC Repo, All Languages, Tamil, Multi-language | |
+| Kisskh | Asian Drama, TV Series, Anime, Movie | — | Phisher Repo | |
+| Desicinemas | Movie, TV Series | — | Phisher Repo, Hindi, Contains BollyZone | |
+| Bollyzone | Movie, TV Series | — | Phisher Repo, Hindi, Contains BollyZone | |
+| Toonix | Cartoon, Anime, Movie, TV Series | — | Raghav Repo, Hindi, English, Japanese subtitles | |
+| AniPM | Anime, Anime Movie, OVA | — | Raghav Repo, English, Sub and Dub, Multi-audio | |
+| HDHub4U | Movie, TV Series, Anime | — | Phisher Repo, Hindi | |
+| Dudefilms | Movie, TV Series | — | Phisher Repo, Hindi, Multi-language | |
+| Movies4u | Movie, TV Series | — | Phisher Repo, Hindi | |
+| 4K HDHUB | Movie, TV Series | 4K | Phisher Repo, English, 4K Movies Extension by HDHUB4U | |
+| MoviesDrive | TV Series, Movie, Asian Drama, Anime | — | Phisher Repo, High-quality movies and TV shows | |
+| Anime Dekho | Anime Movie, Anime, Cartoon | — | Phisher Repo, Hindi, Includes OnePace and HindiSubAnime | |
+| OnePace AD | Anime Movie, Anime, Cartoon | — | Phisher Repo, Hindi, Includes AnimeDekho and OnePace | |
+| HindiSubAnime | Anime Movie, Anime, Cartoon | — | Phisher Repo, Hindi, Includes AnimeDekho and OnePace | |
+| StreamPlay | Asian Drama, TV Series, Anime, Movie, Cartoon | — | MultiAPI-based extension | |
+| StreamPlay-Anime | Asian Drama, TV Series, Anime, Movie, Cartoon | — | MultiAPI-based extension | |
+
+# Anilabx
+
+| Provider     | Content Type | Resolution | Other Details                          | Rating |
+| ------------ | ------------ | ---------- | -------------------------------------- | ------ |
+| Animetsu     | Anime        | —          | Direct, Dual-audio                     |        |
+| AniXo        | Anime        | —          | Direct, Multi-sub                      |        |
+| Ani.pm       | Anime        | —          | Clean ASS Softsubs                     |        |
+| Anikura      | Anime        | —          | Dual-audio (JP/EN)                     |        |
+| AnimeX       | Anime        | —          | Fast HLS, Multi-audio                  |        |
+| Miruro       | Anime        | —          | Broad Catalog, Fast Mirrors            |        |
+| AniKoto      | Anime        | HD         | Multi-sub Mirrors                      |        |
+| AniZone      | Anime        | —          | Multi-audio, ASS Softsubs              |        |
+| Gotaku       | Anime        | —          | Fast, Multi-audio                      |        |
+| AnimeSalt    | Anime        | —          | Hindi, Tamil, Telugu, English/Japanese |        |
+| Xanime       | Anime        | —          | Fast, Hardsub Backup                   |        |
+| AniGato      | Anime        | 1080p      | Up to 46 Softsubs                      |        |
+| Anifam       | Anime        | —          | Clean REST, Donghua                    |        |
+| KoToTV       | Anime        | —          | Headerless HLS, Donghua                |        |
+| KickAssAnime | Anime        | —          | Hindi & Tamil, Multi-audio             |        |
+| AnimeUnity   | Anime        | —          | Italian Dub, Japanese Sub              |        |
+| ANIMEGG      | Anime        | —          | Direct MP4, Donghua                    |        |
+| WCO          | Anime        | —          | Classic English Dubs                   |        |
+| Samehadaku   | Anime        | —          | Indonesian Sub, MP4                    |        |
+
+# Moviesda
+
+# Acuanime
+
+# Pencari
