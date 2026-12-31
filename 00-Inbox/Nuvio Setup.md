@@ -143,33 +143,33 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 
 # PenguPlay
 
-| Provider      | Content Type | Quality / Resolution | Other Details           | Rating |
-| ------------- | ------------ | -------------------- | ----------------------- | ------ |
-| Arctic        | General      | 4K, 1080p            | Wide, Library           |        |
-| PenguVOD      | General      | 4K                   | Movies, Series          |        |
-| 4KHDHub       | General      | 4K                   | Mainstream, Classics    |        |
-| 2Peckle       | General      | 4K, 1080p            | MP4                     |        |
-| VegaMovies    | General      | 4K, 1080p            | Regional                |        |
-| MovieBox      | General      | 1080p                | Fast, Regional          |        |
-| MoviesDrives  | General      | 4K, 1080p            | Mainstream              |        |
-| VAPlayer      | General      | 1080p                | Very Fast, Regional     |        |
-| VidLink       | General      | 1080p                | Classics, Mainstream    |        |
-| HDHub4u       | General      | 4K, 1080p            | Hindi                   |        |
-| Cinejoy       | General      | 4K, 1080p            | HLS                     |        |
-| LaMovie       | General      | 720p                 | Latino, HLS             |        |
-| VidRock       | General      | 4K                   | HLS, Multi-Audio        |        |
-| Flicx         | General      | 4K, 1080p            | HLS                     |        |
-| FlyStream     | General      | 4K, 1080p            | HLS                     |        |
-| VidCore       | General      | 4K, 1080p            | HLS                     |        |
-| KissKH        | Regional     |                      | K-Drama, Anime, HLS     |        |
-| Obejrz yj     | Regional     |                      | Polish, Lektor, Dubbing |        |
-| SoloLatino    | Regional     |                      | Latino, Español, MP4    |        |
-| Moflix        | Regional     |                      | German, HLS, Mainstream |        |
-| ToonWorld4All | Anime        |                      | Hindi, Multi-Audio      |        |
-| Miruro        | Anime        |                      | Fast, Multi-Source      |        |
-| Anikoto       | Anime        |                      | HLS, Subtitles          |        |
-| Ani.pm        | Anime        |                      | HLS, Soft & Hard Subs   |        |
-| Reanime       | Anime        |                      | HLS, Subtitles          |        |
+| Provider      | Content Type | Quality / Resolution | Other Details           | Rating | Enabled |
+| ------------- | ------------ | -------------------- | ----------------------- | ------ | ------- |
+| Arctic        | General      | 4K, 1080p            | Wide, Library           |        | Y       |
+| PenguVOD      | General      | 4K                   | Movies, Series          |        |         |
+| 4KHDHub       | General      | 4K                   | Mainstream, Classics    |        | Y       |
+| 2Peckle       | General      | 4K, 1080p            | MP4                     |        | Y       |
+| VegaMovies    | General      | 4K, 1080p            | Regional                |        |         |
+| MovieBox      | General      | 1080p                | Fast, Regional          |        | Y       |
+| MoviesDrives  | General      | 4K, 1080p            | Mainstream              |        |         |
+| VAPlayer      | General      | 1080p                | Very Fast, Regional     |        | Y       |
+| VidLink       | General      | 1080p                | Classics, Mainstream    |        |         |
+| HDHub4u       | General      | 4K, 1080p            | Hindi                   |        | Y       |
+| Cinejoy       | General      | 4K, 1080p            | HLS                     |        |         |
+| LaMovie       | General      | 720p                 | Latino, HLS             |        |         |
+| VidRock       | General      | 4K                   | HLS, Multi-Audio        |        |         |
+| Flicx         | General      | 4K, 1080p            | HLS                     |        |         |
+| FlyStream     | General      | 4K, 1080p            | HLS                     |        |         |
+| VidCore       | General      | 4K, 1080p            | HLS                     |        |         |
+| KissKH        | Regional     |                      | K-Drama, Anime, HLS     |        | Y       |
+| Obejrz yj     | Regional     |                      | Polish, Lektor, Dubbing |        |         |
+| SoloLatino    | Regional     |                      | Latino, Español, MP4    |        |         |
+| Moflix        | Regional     |                      | German, HLS, Mainstream |        |         |
+| ToonWorld4All | Anime        |                      | Hindi, Multi-Audio      |        |         |
+| Miruro        | Anime        |                      | Fast, Multi-Source      |        | Y       |
+| Anikoto       | Anime        |                      | HLS, Subtitles          |        |         |
+| Ani.pm        | Anime        |                      | HLS, Soft & Hard Subs   |        |         |
+| Reanime       | Anime        |                      | HLS, Subtitles          |        |         |
 
 # Plavio
 
