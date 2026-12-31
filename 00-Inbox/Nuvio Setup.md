@@ -143,6 +143,7 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 
 # PenguPlay
 
+
 | Provider      | Content Type | Quality / Resolution | Other Details           | Rating | Enabled |
 | ------------- | ------------ | -------------------- | ----------------------- | ------ | ------- |
 | Arctic        | General      | 4K, 1080p            | Wide, Library           |        | Y       |
