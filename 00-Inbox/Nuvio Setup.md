@@ -315,3 +315,75 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 # Acuanime
 
 # Pencari
+
+
+
+
+# Actors
+1. Vijay
+2. Ajith
+3. Surya
+4. Rajinikanth
+5. Kamal Haasan
+6. Sivakarthikeyan
+7. Vikram
+8. Karthi
+9. Vishal Krishna
+10. Dhanush
+11. Jiiva
+12. Silambarasan
+13. Arya
+14. Madhavan
+15. Ravi Mohan
+16. Vishnu Vishal
+
+
+
+# Actresses yet to
+1. Jyothika
+2. Nayanthara
+3. Hansika Motwani
+4. Mamitha Baiju
+5. Nazriya Nazim
+6. Samantha Ruth Prabhu
+7. Keerthy Suresh
+8. Tamannaah Bhatia
+9. Kajal Aggarwal
+10. Sai Pallavi
+11. Trisha Krishnan
+12. Anushka Shetty
+13. Rakul Preet Singh
+14. Rashmika Mandanna
+15. Ileana D'Cruz
+16. Shruti Haasan
+17. Aishwarya Rai Bachchan
+18. Aishwarya Rajesh
+19. Aishwarya Lekshmi
+20. Shriya Saran
+21. Genelia D'Souza Deshmukh
+22. Asin Thottumkal
+23. Nithya Menen
+24. Taapsee Pannu
+25. Sri Divya
+26. Amy Jackson
+27. Priya Anand
+28. Amala Paul
+29. Lakshmi Menon
+30. Sneha
+31. Andrea Jeremiah
+32. Anjali
+33. Simran
+34. Manju Warrier
+35. Ramya Krishnan
+36. Kayadu Lohar
+37. Preity Mukhundhan
+38. Rukmini Vasanth
+39. Sreeleela
+40. Raashii Khanna
+41. Pooja Hegde
+42. Anupama Parameswaran
+43. Nivetha Thomas
+44. Malavika Mohanan
+45. Priyanka Chopra Jonas
+46. Priyanka Arul Mohan
+47. Srinidhi Shetty
