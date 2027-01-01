@@ -340,50 +340,50 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 
 
 # Actresses yet to
-- [ ] 1. Jyothika
-1. Nayanthara
-2. Hansika Motwani
-3. Mamitha Baiju
-4. Nazriya Nazim
-5. Samantha Ruth Prabhu
-6. Keerthy Suresh
-7. Tamannaah Bhatia
-8. Kajal Aggarwal
-9. Sai Pallavi
-10. Trisha Krishnan
-11. Anushka Shetty
-12. Rakul Preet Singh
-13. Rashmika Mandanna
-14. Ileana D'Cruz
-15. Shruti Haasan
-16. Aishwarya Rai Bachchan
-17. Aishwarya Rajesh
-18. Aishwarya Lekshmi
-19. Shriya Saran
-20. Genelia D'Souza Deshmukh
-21. Asin Thottumkal
-22. Nithya Menen
-23. Taapsee Pannu
-24. Sri Divya
-25. Amy Jackson
-26. Priya Anand
-27. Amala Paul
-28. Lakshmi Menon
-29. Sneha
-30. Andrea Jeremiah
-31. Anjali
-32. Simran
-33. Manju Warrier
-34. Ramya Krishnan
-35. Kayadu Lohar
-36. Preity Mukhundhan
-37. Rukmini Vasanth
-38. Sreeleela
-39. Raashii Khanna
-40. Pooja Hegde
-41. Anupama Parameswaran
-42. Nivetha Thomas
-43. Malavika Mohanan
-44. Priyanka Chopra Jonas
-45. Priyanka Arul Mohan
-46. Srinidhi Shetty
+- [x] Jyothika ✅ 2027-01-01
+- [x] Nayanthara ✅ 2027-01-01
+- [x] Hansika Motwani ✅ 2027-01-01
+- [x] Mamitha Baiju ✅ 2027-01-01
+- [x] Nazriya Nazim ✅ 2027-01-01
+- [x] Samantha Ruth Prabhu ✅ 2027-01-01
+- [x] Keerthy Suresh ✅ 2027-01-01
+- [x] Tamannaah Bhatia ✅ 2027-01-01
+- [x] Kajal Aggarwal ✅ 2027-01-01
+- [x] Sai Pallavi ✅ 2027-01-01
+- [x] Trisha Krishnan ✅ 2027-01-01
+- [x] Anushka Shetty ✅ 2027-01-01
+- [x] Rakul Preet Singh ✅ 2027-01-01
+- [x] Rashmika Mandanna ✅ 2027-01-01
+- [ ] Ileana D'Cruz
+- [x] Shruti Haasan ✅ 2027-01-01
+- [ ] Aishwarya Rai Bachchan
+- [ ] Aishwarya Rajesh
+- [x] Aishwarya Lekshmi ✅ 2027-01-01
+- [ ] Shriya Saran
+- [ ] Genelia D'Souza Deshmukh
+- [ ] Asin Thottumkal
+- [x] Nithya Menen ✅ 2027-01-01
+- [ ] Taapsee Pannu
+- [ ] Sri Divya
+- [ ] Amy Jackson
+- [ ] Priya Anand
+- [ ] Amala Paul
+- [ ] Lakshmi Menon
+- [ ] Sneha
+- [ ] Andrea Jeremiah
+- [ ] Anjali
+- [ ] Simran
+- [ ] Manju Warrier
+- [ ] Ramya Krishnan
+- [x] Kayadu Lohar ✅ 2027-01-01
+- [x] Preity Mukhundhan ✅ 2027-01-01
+- [ ] Rukmini Vasanth
+- [x] Sreeleela ✅ 2027-01-01
+- [x] Raashii Khanna ✅ 2027-01-01
+- [x] Pooja Hegde ✅ 2027-01-01
+- [ ] Anupama Parameswaran
+- [ ] Nivetha Thomas
+- [x] Malavika Mohanan ✅ 2027-01-01
+- [ ] Priyanka Chopra Jonas
+- [x] Priyanka Arul Mohan ✅ 2027-01-01
+- [ ] Srinidhi Shetty
