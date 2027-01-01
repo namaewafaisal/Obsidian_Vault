@@ -320,22 +320,59 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 
 
 # Actors
-1. Vijay
-2. Ajith
-3. Surya
-4. Rajinikanth
-5. Kamal Haasan
-6. Sivakarthikeyan
-7. Vikram
-8. Karthi
-9. Vishal Krishna
-10. Dhanush
-11. Jiiva
-12. Silambarasan
-13. Arya
-14. Madhavan
-15. Ravi Mohan
-16. Vishnu Vishal
+- [x] Vijay ✅ 2027-01-01
+- [x] Ajith ✅ 2027-01-01
+- [x] Suriya ✅ 2027-01-01
+- [x] Rajinikanth ✅ 2027-01-01
+- [x] Kamal Haasan ✅ 2027-01-01
+- [x] Sivakarthikeyan ✅ 2027-01-01
+- [x] Vikram ✅ 2027-01-01
+- [x] Karthi ✅ 2027-01-01
+- [x] Vishal Krishna ✅ 2027-01-01
+- [x] Dhanush ✅ 2027-01-01
+- [x] Jiiva ✅ 2027-01-01
+- [x] Silambarasan ✅ 2027-01-01
+- [x] Arya ✅ 2027-01-01
+- [x] Madhavan ✅ 2027-01-01
+- [x] Ravi Mohan ✅ 2027-01-01
+- [x] Vishnu Vishal ✅ 2027-01-01
+- [ ] Vijay Sethupathi
+- [ ] Arvind Swamy
+- [ ] Arun Vijay
+- [ ] Prabhas
+- [ ] Allu Arjun
+- [ ] Mahesh Babu
+- [ ] Ram Charan
+- [ ] Jr. NTR
+- [ ] Nani
+- [ ] Vijay Deverakonda
+- [ ] Ravi Teja
+- [ ] Mammootty
+- [ ] Mohanlal
+- [ ] Dulquer Salmaan
+- [ ] Fahadh Faasil
+- [ ] Nivin Pauly
+- [ ] Yash
+- [ ] Prithviraj Sukumaran
+- [ ] Rishab Shetty
+- [ ] Sudeep
+- [ ] Chiranjeevi
+- [ ] Rana Daggubati
+- [ ] Shah Rukh Khan
+- [ ] Salman Khan
+- [ ] Aamir Khan
+- [ ] Akshay Kumar
+- [ ] Ajay Devgn
+- [ ] Hrithik Roshan
+- [ ] Ranbir Kapoor
+- [ ] Ranveer Singh
+- [ ] Amitabh Bachchan
+- [ ] Shahid Kapoor
+- [ ] Vicky Kaushal
+- [ ] Sanjay Dutt
+
+
+
 
 
 
@@ -356,28 +393,28 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 - [x] Rashmika Mandanna ✅ 2027-01-01
 - [ ] Ileana D'Cruz
 - [x] Shruti Haasan ✅ 2027-01-01
-- [ ] Aishwarya Rai Bachchan
-- [ ] Aishwarya Rajesh
+- [x] Aishwarya Rai Bachchan ✅ 2027-01-01
+- [x] Aishwarya Rajesh ✅ 2027-01-01
 - [x] Aishwarya Lekshmi ✅ 2027-01-01
 - [ ] Shriya Saran
 - [ ] Genelia D'Souza Deshmukh
 - [ ] Asin Thottumkal
 - [x] Nithya Menen ✅ 2027-01-01
 - [ ] Taapsee Pannu
-- [ ] Sri Divya
+- [x] Sri Divya ✅ 2027-01-01
 - [ ] Amy Jackson
 - [ ] Priya Anand
-- [ ] Amala Paul
+- [x] Amala Paul ✅ 2027-01-01
 - [ ] Lakshmi Menon
-- [ ] Sneha
+- [x] Sneha ✅ 2027-01-01
 - [ ] Andrea Jeremiah
 - [ ] Anjali
 - [ ] Simran
 - [ ] Manju Warrier
-- [ ] Ramya Krishnan
+- [x] Ramya Krishnan ✅ 2027-01-01
 - [x] Kayadu Lohar ✅ 2027-01-01
 - [x] Preity Mukhundhan ✅ 2027-01-01
-- [ ] Rukmini Vasanth
+- [x] Rukmini Vasanth ✅ 2027-01-01
 - [x] Sreeleela ✅ 2027-01-01
 - [x] Raashii Khanna ✅ 2027-01-01
 - [x] Pooja Hegde ✅ 2027-01-01
