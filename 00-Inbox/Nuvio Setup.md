@@ -337,9 +337,9 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 - [x] Ravi Mohan ✅ 2027-01-01
 - [x] Vishnu Vishal ✅ 2027-01-01
 - [x] Vijay Sethupathi ✅ 2027-01-01
-- [ ] Arvind Swamy
-- [ ] Arun Vijay
-- [ ] Prabhas
+- [x] Arvind Swamy ✅ 2027-01-01
+- [x] Arun Vijay ✅ 2027-01-01
+- [x] Prabhas ✅ 2027-01-01
 - [ ] Allu Arjun
 - [ ] Mahesh Babu
 - [ ] Ram Charan
