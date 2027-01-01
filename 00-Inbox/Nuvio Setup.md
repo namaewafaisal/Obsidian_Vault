@@ -336,7 +336,7 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 - [x] Madhavan ✅ 2027-01-01
 - [x] Ravi Mohan ✅ 2027-01-01
 - [x] Vishnu Vishal ✅ 2027-01-01
-- [ ] Vijay Sethupathi
+- [x] Vijay Sethupathi ✅ 2027-01-01
 - [ ] Arvind Swamy
 - [ ] Arun Vijay
 - [ ] Prabhas
@@ -402,7 +402,7 @@ https://anilabx.dpdns.org/m/1acS2Mbh/manifest.json
 - [x] Nithya Menen ✅ 2027-01-01
 - [ ] Taapsee Pannu
 - [x] Sri Divya ✅ 2027-01-01
-- [ ] Amy Jackson
+- [x] Amy Jackson ✅ 2027-01-01
 - [ ] Priya Anand
 - [x] Amala Paul ✅ 2027-01-01
 - [ ] Lakshmi Menon
